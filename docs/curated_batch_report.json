@@ -1,0 +1,87 @@
+[
+  {
+    "id": "distressed_painted_planks",
+    "local": "peeling_painted_planks",
+    "category": "materials/",
+    "authors": "Rob Tuytel",
+    "url": "https://polyhaven.com/a/distressed_painted_planks",
+    "preview": "https://cdn.polyhaven.com/asset_img/thumbs/distressed_painted_planks.png?width=320",
+    "format": "1K JPG PBR (diff.jpg, nor.jpg, rough.jpg, ao.jpg)"
+  },
+  {
+    "id": "brown_leather",
+    "local": "saddle_leather",
+    "category": "materials/",
+    "authors": "Rob Tuytel",
+    "url": "https://polyhaven.com/a/brown_leather",
+    "preview": "https://cdn.polyhaven.com/asset_img/thumbs/brown_leather.png?width=320",
+    "format": "1K JPG PBR (diff.jpg, nor.jpg, rough.jpg, ao.jpg)"
+  },
+  {
+    "id": "denim_fabric_06",
+    "local": "frontier_denim",
+    "category": "materials/",
+    "authors": "Greg Zaal, Rico Cilliers",
+    "url": "https://polyhaven.com/a/denim_fabric_06",
+    "preview": "https://cdn.polyhaven.com/asset_img/thumbs/denim_fabric_06.png?width=320",
+    "format": "1K JPG PBR (diff.jpg, nor.jpg, rough.jpg, ao.jpg)"
+  },
+  {
+    "id": "blue_metal_plate",
+    "local": "oxidised_metal_plate",
+    "category": "materials/",
+    "authors": "Rob Tuytel",
+    "url": "https://polyhaven.com/a/blue_metal_plate",
+    "preview": "https://cdn.polyhaven.com/asset_img/thumbs/blue_metal_plate.png?width=320",
+    "format": "1K JPG PBR (diff.jpg, nor.jpg, rough.jpg, ao.jpg)"
+  },
+  {
+    "id": "gravel",
+    "local": "frontier_gravel",
+    "category": "materials/",
+    "authors": "Dimitrios Savva",
+    "url": "https://polyhaven.com/a/gravel",
+    "preview": "https://cdn.polyhaven.com/asset_img/thumbs/gravel.png?width=320",
+    "format": "1K JPG PBR (diff.jpg, nor.jpg, rough.jpg, ao.jpg)"
+  },
+  {
+    "id": "Lantern_01",
+    "local": "lantern_01",
+    "category": "props/",
+    "authors": "Rajil Jose Macatangay",
+    "url": "https://polyhaven.com/a/Lantern_01",
+    "preview": "https://cdn.polyhaven.com/asset_img/thumbs/Lantern_01.png?width=320",
+    "format": "glTF 2.0 + 1K PBR (Lantern_01_1k.gltf)",
+    "main_file": "./assets/library/props/lantern_01/Lantern_01_1k.gltf"
+  },
+  {
+    "id": "WoodenTable_02",
+    "local": "wooden_table_02",
+    "category": "props/",
+    "authors": "Fran Calvente",
+    "url": "https://polyhaven.com/a/WoodenTable_02",
+    "preview": "https://cdn.polyhaven.com/asset_img/thumbs/WoodenTable_02.png?width=320",
+    "format": "glTF 2.0 + 1K PBR (WoodenTable_02_1k.gltf)",
+    "main_file": "./assets/library/props/wooden_table_02/WoodenTable_02_1k.gltf"
+  },
+  {
+    "id": "metal_stool_03",
+    "local": "metal_stool_03",
+    "category": "props/",
+    "authors": "Flo Tasser",
+    "url": "https://polyhaven.com/a/metal_stool_03",
+    "preview": "https://cdn.polyhaven.com/asset_img/thumbs/metal_stool_03.png?width=320",
+    "format": "glTF 2.0 + 1K PBR (metal_stool_03_1k.gltf)",
+    "main_file": "./assets/library/props/metal_stool_03/metal_stool_03_1k.gltf"
+  },
+  {
+    "id": "metal_tool_chest",
+    "local": "metal_tool_chest",
+    "category": "props/",
+    "authors": "Yann Kervran, John Hutcheson",
+    "url": "https://polyhaven.com/a/metal_tool_chest",
+    "preview": "https://cdn.polyhaven.com/asset_img/thumbs/metal_tool_chest.png?width=320",
+    "format": "glTF 2.0 + 1K PBR (metal_tool_chest_1k.gltf)",
+    "main_file": "./assets/library/props/metal_tool_chest/metal_tool_chest_1k.gltf"
+  }
+]

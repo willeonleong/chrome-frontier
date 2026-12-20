@@ -1,0 +1,110 @@
+[
+  {
+    "repo": "bandinopla/threejs-agent-game-starter",
+    "error": null,
+    "stars": 4,
+    "pushed_at": "2026-09-23T19:34:25Z",
+    "license": "MIT",
+    "language": "TypeScript",
+    "description": "Boilerplate for an agent driven threejs 3rd person game development ",
+    "homepage": null,
+    "deps": {
+      "@dimforge/rapier3d": "^0.19.3",
+      "@google/genai": "^1.49.0",
+      "@types/three": "^0.184.0",
+      "n8ao-webgpu": "^0.1.0",
+      "ollama": "^0.6.3",
+      "three": "^0.184.0",
+      "troika-three-text": "^0.52.4",
+      "zod": "^4.3.6"
+    },
+    "peerDeps": null
+  },
+  {
+    "repo": "hh-hang/three-player-controller",
+    "error": null,
+    "stars": 335,
+    "pushed_at": "2026-10-30T08:09:54Z",
+    "license": "MIT",
+    "language": "TypeScript",
+    "description": "A first-person & third-person character controller for three.js",
+    "homepage": "https://hh-hang.github.io/three-player-controller/",
+    "deps": null,
+    "peerDeps": {
+      "three": ">=0.159.0",
+      "three-mesh-bvh": ">=0.7.8"
+    }
+  },
+  {
+    "repo": "jango-git/animouse",
+    "error": null,
+    "stars": 1,
+    "pushed_at": "2026-11-24T10:38:19Z",
+    "license": "MIT",
+    "language": "TypeScript",
+    "description": "Animation state machine with blend trees for Three.js",
+    "homepage": null,
+    "deps": {
+      "delaunator": "^5.1.0",
+      "ferrsign": "^0.0.6"
+    },
+    "peerDeps": {
+      "three": ">=0.157.0 <0.188.0"
+    }
+  },
+  {
+    "repo": "Mugen87/yuka",
+    "error": null,
+    "stars": 1477,
+    "pushed_at": "2026-12-03T15:27:35Z",
+    "license": "MIT",
+    "language": "JavaScript",
+    "description": "JavaScript library for developing Game AI.",
+    "homepage": "https://mugen87.github.io/yuka/",
+    "deps": null,
+    "peerDeps": null
+  },
+  {
+    "repo": "danielsobrado/drusniel-procedural-textures",
+    "error": null,
+    "stars": 10,
+    "pushed_at": "2026-11-25T13:55:33Z",
+    "license": "Apache-2.0",
+    "language": "TypeScript",
+    "description": "Material laboratory for building layered procedural textures",
+    "homepage": "https://danielsobrado.github.io/drusniel-procedural-textures/",
+    "deps": {
+      "three": "0.187.0",
+      "yaml": "2.9.0"
+    },
+    "peerDeps": null
+  },
+  {
+    "repo": "bandinopla/three-simplecloth",
+    "error": null,
+    "stars": 68,
+    "pushed_at": "2026-02-20T20:51:15Z",
+    "license": "MIT",
+    "language": "TypeScript",
+    "description": "Simple cloth simulation for Three.js WebGPU",
+    "homepage": "https://bandinopla.github.io/three-simplecloth/",
+    "deps": null,
+    "peerDeps": {
+      "three": "^0.182.0"
+    }
+  },
+  {
+    "repo": "pmndrs/postprocessing",
+    "error": null,
+    "stars": 3119,
+    "pushed_at": "2026-12-20T14:00:58Z",
+    "license": "Zlib",
+    "language": "JavaScript",
+    "description": "A post processing library for three.js.",
+    "homepage": "",
+    "deps": null,
+    "peerDeps": {
+      "three": ">= 0.168.0 < 0.188.0"
+    }
+  }
+]

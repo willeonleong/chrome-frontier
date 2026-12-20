@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CHROME FRONTIER</title>
+  <link rel="stylesheet" href="/src/styles/main.css" />
+</head>
+<body>
+  <div id="game-container"></div>
+
+  <!-- Marathon-Inspired Technical Loading Screen -->
+  <div id="loading-screen" class="overlay active">
+    <div class="loading-box">
+      <div class="tech-tag">FRONTIER SECTOR // 07</div>
+      <h1>CHROME FRONTIER</h1>
+      <div class="progress-bar"><div id="loading-fill"></div></div>
+      <div class="tech-sub">MERIDIAN SIGNAL // SYNCING</div>
+    </div>
+  </div>
+
+  <!-- Marathon-Inspired Sleek Digital Title Screen -->
+  <div id="title-screen" class="overlay">
+    <div class="title-vignette"></div>
+    <div class="title-content">
+      <div class="frontier-crest">FRONTIER SECTOR // 07 &nbsp;·&nbsp; MERIDIAN SIGNAL DETECTED</div>
+      <h1 class="chrome-title">CHROME<br />FRONTIER</h1>
+      <div class="title-serial">SYS.BUILD // 09.MERIDIAN &nbsp;·&nbsp; DYSTOPIAN FRONTIER PROTOCOL</div>
+      <div class="title-menu">
+        <button id="btn-start" class="btn-chrome primary">PLAY</button>
+        <button id="btn-continue" class="btn-chrome" style="display:none;">CONTINUE</button>
+        <button id="btn-title-controls" class="btn-chrome">CONTROLS</button>
+        <button id="btn-title-settings" class="btn-chrome">SETTINGS</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sergio Leone 2.35:1 Anamorphic Cinema Bars (glides in on Intro, Standoff, Pose & Dialogue!) -->
+  <div id="cinema-bars"><div class="bar-top"></div><div class="bar-bot"></div></div>
+
+  <!-- Marathon-Inspired Minimal Digital Typography HUD -->
+  <div id="hud" style="display:none;">
+    <div id="quest-panel" class="hud-card">
+      <div class="sector-line">SECTOR // <span class="region-badge" id="region-name">QUICKSILVER</span></div>
+      <div class="quest-header">
+        <span class="quest-tag" id="quest-stage">01 / 04</span>
+        <span class="quest-title" id="quest-title">VANCE ALLOY</span>
+      </div>
+      <p id="quest-objective" class="quest-desc">Meet Sheriff Vance</p>
+      <div class="compass-row">
+        <span>DIST // <span id="objective-dist" class="compass-bearing">30 m</span></span>
+        <span id="hud-coords" class="hud-coords">000.0 / 000.0</span>
+      </div>
+    </div>
+
+    <div id="status-panel" class="hud-card compact">
+      <div class="status-row">
+        <span id="hud-atmos" class="pill tech">GOLDEN HOUR</span>
+        <span id="mount-status" class="pill">ON FOOT</span>
+        <span id="relic-counter" class="pill gold">✦ 0</span>
+      </div>
+      <div id="mini-hints" class="mini-hints">[G] WIND · [M] TOD · [X] STANDOFF · [ESC] MENU</div>
+    </div>
+
+    <div id="crosshair"></div>
+
+    <div id="interact-prompt" class="interact-pill" style="display:none;">
+      <span id="interact-key" class="key-cap">E</span>
+      <span id="interact-label">Talk</span>
+    </div>
+
+    <div id="toast" class="toast" style="display:none;"></div>
+    <div id="tutorial-banner" style="display:none;"></div>
+  </div>
+
+  <!-- Crisp Manga-Beat Dialogue Overlay -->
+  <div id="dialogue-overlay" class="dialogue-box" style="display:none;">
+    <div class="dialogue-header">
+      <span id="dlg-speaker" class="dlg-name">VANCE ALLOY</span>
+      <span id="dlg-role" class="dlg-role">SHERIFF</span>
+    </div>
+    <p id="dlg-text" class="dlg-text"></p>
+    <div id="dlg-choices" class="dlg-choices"></div>
+    <div id="dlg-continue-hint" class="dlg-hint">[E]</div>
+  </div>
+
+  <!-- Inventory Modal -->
+  <div id="inventory-modal" class="modal-overlay" style="display:none;">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>SADDLEBAG</h2>
+        <button class="btn-close" id="btn-close-inv">✕</button>
+      </div>
+      <div id="inventory-list" class="inventory-grid"></div>
+    </div>
+  </div>
+
+  <!-- Pause / Settings / Controls Modal -->
+  <div id="pause-modal" class="modal-overlay" style="display:none;">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="pause-title">PAUSED</h2>
+        <button class="btn-close" id="btn-close-pause">✕</button>
+      </div>
+      <div id="pause-main-view" class="modal-stack">
+        <button id="btn-resume" class="btn-chrome primary">RESUME</button>
+        <button id="btn-save" class="btn-chrome">SAVE</button>
+        <button id="btn-open-settings" class="btn-chrome">SETTINGS</button>
+        <button id="btn-open-controls" class="btn-chrome">CONTROLS</button>
+        <button id="btn-restart" class="btn-chrome danger">RESTART</button>
+      </div>
+      <div id="pause-settings-view" class="modal-stack" style="display:none;">
+        <div class="setting-row">
+          <label for="sel-quality">Quality</label>
+          <select id="sel-quality">
+            <option value="high" selected>High</option>
+            <option value="low">Low</option>
+          </select>
+        </div>
+        <div class="setting-row">
+          <label for="rng-camdist">Camera</label>
+          <input id="rng-camdist" type="range" min="4.5" max="10" step="0.5" value="6.2" />
+        </div>
+        <div class="setting-row">
+          <label for="chk-audio">Audio</label>
+          <input id="chk-audio" type="checkbox" checked />
+        </div>
+        <button id="btn-settings-back" class="btn-chrome">BACK</button>
+      </div>
+      <div id="pause-controls-view" class="modal-stack" style="display:none;">
+        <ul class="controls-list">
+          <li><span>WASD / L-Stick</span> Move</li>
+          <li><span>Mouse / R-Stick</span> Camera</li>
+          <li><span>Shift / R2</span> Sprint · Gallop</li>
+          <li><span>Space / ×</span> Jump</li>
+          <li><span>C / ○</span> Dodge</li>
+          <li><span>E / □</span> Interact</li>
+          <li><span>F / △</span> Horse · Whistle</li>
+          <li><span>G / L1</span> Guiding Wind</li>
+          <li><span>I / R1 · Esc</span> Bag · Pause</li>
+        </ul>
+        <button id="btn-controls-back" class="btn-chrome">BACK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Finale Modal -->
+  <div id="ending-modal" class="modal-overlay" style="display:none;">
+    <div class="modal-card ending-card">
+      <div class="title-eyebrow">ACT I COMPLETE</div>
+      <h2>THE SILVER MERIDIAN</h2>
+      <p class="ending-copy">The horizon fractures into mercury. The race across the chrome frontier has begun.</p>
+      <div class="modal-stack">
+        <button id="btn-keep-exploring" class="btn-chrome primary">ROAM FREE</button>
+        <button id="btn-play-again" class="btn-chrome">NEW RIDE</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main/index.js"></script>
+</body>
+</html>
