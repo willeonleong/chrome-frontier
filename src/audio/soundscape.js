@@ -190,4 +190,117 @@ export class FrontierAudio {
       this.playChime(f, 0.9);
     }
   }
+
+  /** Crisp metallic Steel-Ball / Blade slash whoosh scaled by combo step */
+  playSlash(comboStep = 1) {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const pitch = comboStep === 3 ? 1.32 : comboStep === 2 ? 1.12 : 1.0;
+
+    if (this.noiseBuf) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuf;
+      const f = this.ctx.createBiquadFilter();
+      f.type = 'bandpass';
+      f.Q.value = 2.4;
+      f.frequency.setValueAtTime(1600 * pitch, now);
+      f.frequency.exponentialRampToValueAtTime(380 * pitch, now + 0.14);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.11, now + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      src.connect(f); f.connect(g); g.connect(this.ctx.destination);
+      src.start(now); src.stop(now + 0.18);
+    }
+
+    const osc = this.ctx.createOscillator();
+    const og = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(340 * pitch, now);
+    osc.frequency.exponentialRampToValueAtTime(110, now + 0.12);
+    og.gain.setValueAtTime(0.055, now);
+    og.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+    osc.connect(og); og.connect(this.ctx.destination);
+    osc.start(now); osc.stop(now + 0.14);
+  }
+
+  /** Hit impact thud + harmonic spark crack */
+  playHit(heavy = false, combo = 1) {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const sub = this.ctx.createOscillator();
+    const sg = this.ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(heavy ? 180 : 140 + Math.min(combo, 12) * 8, now);
+    sub.frequency.exponentialRampToValueAtTime(36, now + (heavy ? 0.18 : 0.11));
+    sg.gain.setValueAtTime(heavy ? 0.22 : 0.14, now);
+    sg.gain.exponentialRampToValueAtTime(0.001, now + (heavy ? 0.20 : 0.12));
+    sub.connect(sg); sg.connect(this.ctx.destination);
+    sub.start(now); sub.stop(now + 0.21);
+
+    const ring = this.ctx.createOscillator();
+    const rg = this.ctx.createGain();
+    ring.type = 'triangle';
+    ring.frequency.setValueAtTime((heavy ? 980 : 720) + Math.min(combo, 10) * 35, now);
+    ring.frequency.exponentialRampToValueAtTime(420, now + 0.12);
+    rg.gain.setValueAtTime(heavy ? 0.08 : 0.045, now);
+    rg.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+    ring.connect(rg); rg.connect(this.ctx.destination);
+    ring.start(now); ring.stop(now + 0.15);
+  }
+
+  /** Iconic Phantom Blade Zero Metallic Deflect / Perfect Parry Clang! */
+  playParry(perfect = true) {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const freqs = perfect ? [1174.66, 1760.0, 2637.02] : [659.25, 987.77];
+    for (const freq of freqs) {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, now);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.94, now + (perfect ? 0.55 : 0.22));
+      g.gain.setValueAtTime(perfect ? 0.09 : 0.05, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + (perfect ? 0.58 : 0.24));
+      osc.connect(g); g.connect(this.ctx.destination);
+      osc.start(now); osc.stop(now + 0.62);
+    }
+    if (perfect) {
+      const boom = this.ctx.createOscillator();
+      const bg = this.ctx.createGain();
+      boom.type = 'sine';
+      boom.frequency.setValueAtTime(160, now);
+      boom.frequency.exponentialRampToValueAtTime(34, now + 0.28);
+      bg.gain.setValueAtTime(0.24, now);
+      bg.gain.exponentialRampToValueAtTime(0.001, now + 0.30);
+      boom.connect(bg); bg.connect(this.ctx.destination);
+      boom.start(now); boom.stop(now + 0.32);
+    }
+  }
+
+  /** JJBA / Araki Color-Shift Sub-Drop + Harmonic Shimmer */
+  playArakiShift() {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const sub = this.ctx.createOscillator();
+    const sg = this.ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(220, now);
+    sub.frequency.exponentialRampToValueAtTime(42, now + 0.42);
+    sg.gain.setValueAtTime(0.20, now);
+    sg.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+    sub.connect(sg); sg.connect(this.ctx.destination);
+    sub.start(now); sub.stop(now + 0.48);
+    this.playChime(587.33, 0.35);
+    this.playChime(880.0, 0.42);
+  }
+
+  /** Infinite Rotation / Enemy Defeat Shatter */
+  playBreak() {
+    if (!this.enabled || !this.ctx) return;
+    this.playParry(true);
+    this.playChime(523.25, 0.55);
+    this.playChime(783.99, 0.65);
+    this.playChime(1046.5, 0.75);
+  }
 }

@@ -234,6 +234,64 @@ html, body {
 
 .tutorial-bar { display: none !important; } /* Never spam bottom tutorial bars on screen */
 
+/* === ULTRA-MINIMAL SYMBOL-BASED AAA HUD (ZERO TEXT REDUNDANCY) === */
+.sym-compass {
+  top: 22px; left: 26px;
+  display: flex; align-items: center; gap: 10px;
+  padding: 6px 12px !important;
+  background: rgba(10, 12, 18, 0.36) !important;
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  border-left: 2px solid #d9ff4d !important;
+  border-radius: 2px;
+  color: #d9ff4d;
+}
+.hud-sym { color: #d9ff4d; flex-shrink: 0; }
+.stage-pips {
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 9.5px; letter-spacing: 0.14em;
+  color: rgba(255, 255, 255, 0.65);
+  border-left: 1px solid rgba(255, 255, 255, 0.18);
+  padding-left: 8px;
+}
+
+.sym-status {
+  top: 22px; right: 26px;
+  display: flex; align-items: center; gap: 6px;
+  border: none !important; padding: 0 !important;
+}
+.sym-chip {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 30px; height: 28px; padding: 0 9px;
+  background: rgba(10, 12, 18, 0.38);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 2px;
+  color: rgba(255, 255, 255, 0.88);
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em;
+}
+.sym-chip.dot-chip { border-color: rgba(217, 255, 77, 0.5); color: #d9ff4d; }
+.sym-chip.gold { border-color: rgba(255, 210, 63, 0.45); color: #ffd23f; }
+
+.vital-ico { flex-shrink: 0; filter: drop-shadow(0 0 6px rgba(0, 0, 0, 0.8)); }
+
+.icon-dock {
+  position: absolute; right: 26px; bottom: 22px;
+  display: flex; gap: 6px; align-items: center;
+  pointer-events: none;
+}
+.ico-cap {
+  width: 26px; height: 26px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: rgba(10, 12, 18, 0.32);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 3px;
+  font-size: 12px; color: rgba(255, 255, 255, 0.72);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+}
+
 .toast {
   position: absolute; bottom: 132px; left: 50%; transform: translateX(-50%);
   background: rgba(12, 15, 20, 0.72);
@@ -244,6 +302,123 @@ html, body {
   font-family: system-ui, sans-serif; font-size: 11px; font-weight: 700;
   letter-spacing: 0.24em; color: #f6e4be; text-transform: uppercase;
   white-space: nowrap;
+}
+
+/* === PHANTOM BLADE ZERO × STEEL BALL RUN COMBAT HUD === */
+.combat-vitals {
+  position: absolute; left: 26px; bottom: 22px;
+  display: flex; flex-direction: column; gap: 5px;
+  pointer-events: none;
+}
+.vital-row { display: flex; align-items: center; gap: 8px; }
+.vital-lbl {
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 9.5px; font-weight: 800; letter-spacing: 0.16em;
+  width: 22px; color: #ffffff;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
+}
+.vital-track {
+  width: 190px; height: 7px;
+  background: rgba(10, 10, 16, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  transform: skewX(-18deg);
+  overflow: hidden;
+}
+.vital-track.spin { height: 6px; border-color: rgba(217, 255, 77, 0.55); }
+#vital-hp-fill {
+  width: 100%; height: 100%;
+  background: linear-gradient(90deg, #ff3b8d, #ff8552);
+  transition: width 0.12s ease;
+}
+#vital-spin-fill {
+  width: 45%; height: 100%;
+  background: linear-gradient(90deg, #28d6e8, #d9ff4d, #ffd23f);
+  box-shadow: 0 0 12px rgba(217, 255, 77, 0.7);
+  transition: width 0.10s ease;
+}
+.combat-keys {
+  margin-top: 3px;
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 8.5px; letter-spacing: 0.14em;
+  color: rgba(255, 255, 255, 0.68);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
+}
+
+/* Enemy Target HP + Posture Bar */
+.enemy-bar {
+  position: absolute; top: 24px; left: 50%; transform: translateX(-50%);
+  width: 300px; pointer-events: none;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+}
+.enemy-bar-head {
+  display: flex; justify-content: space-between; align-items: center;
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 10px; font-weight: 800; letter-spacing: 0.2em;
+  color: #ffffff; margin-bottom: 4px;
+}
+.enemy-state-tag { color: #ff3b8d; font-size: 9px; }
+.enemy-hp-track {
+  width: 100%; height: 6px;
+  background: rgba(12, 8, 18, 0.72);
+  border: 1px solid rgba(255, 59, 141, 0.65);
+  transform: skewX(-16deg); overflow: hidden;
+}
+#enemy-hp-fill {
+  width: 100%; height: 100%;
+  background: linear-gradient(90deg, #ff2957, #ff8c42);
+  transition: width 0.08s ease;
+}
+.enemy-posture-track {
+  width: 78%; height: 3px; margin: 3px auto 0;
+  background: rgba(12, 8, 18, 0.68);
+  transform: skewX(-16deg); overflow: hidden;
+}
+#enemy-posture-fill {
+  width: 100%; height: 100%;
+  background: #ffd23f;
+  transition: width 0.08s ease;
+}
+
+/* Dynamic Style Rank Badge (DMC × Araki × PBZ) */
+.style-rank {
+  position: absolute; right: 32px; top: 42%;
+  transform: translateY(-50%) skewX(-8deg);
+  display: flex; align-items: center; gap: 10px;
+  pointer-events: none;
+  text-shadow: 0 4px 18px rgba(0, 0, 0, 0.85);
+}
+.style-letter {
+  font-family: 'Helvetica Neue', Impact, sans-serif;
+  font-size: 56px; font-weight: 900; line-height: 0.9;
+  color: #d9ff4d;
+  filter: drop-shadow(0 0 12px rgba(217, 255, 77, 0.55));
+}
+.style-meta {
+  display: flex; flex-direction: column;
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 10px; font-weight: 800; letter-spacing: 0.18em;
+  color: #ffffff;
+}
+#style-combo { color: #ff3b8d; font-size: 13px; margin-top: 2px; }
+
+/* Explosive Manga Onomatopoeia Callout */
+.manga-callout {
+  position: absolute; top: 22%; left: 50%;
+  transform: translate(-50%, -50%) rotate(-7deg) scale(1);
+  font-family: 'Helvetica Neue', Impact, sans-serif;
+  font-size: clamp(32px, 5vw, 54px); font-weight: 900;
+  letter-spacing: 0.08em; font-style: italic;
+  color: #d9ff4d;
+  -webkit-text-stroke: 2px #140826;
+  text-shadow: 4px 4px 0 #ff3b8d, 0 0 28px rgba(255, 59, 141, 0.65);
+  pointer-events: none;
+  animation: mangaPop 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@keyframes mangaPop {
+  0%   { opacity: 0; transform: translate(-50%, -44%) rotate(-12deg) scale(1.65); }
+  22%  { opacity: 1; transform: translate(-50%, -50%) rotate(-6deg) scale(0.96); }
+  75%  { opacity: 1; transform: translate(-50%, -52%) rotate(-6deg) scale(1.0); }
+  100% { opacity: 0; transform: translate(-50%, -58%) rotate(-4deg) scale(1.08); }
 }
 
 /* Dialogue */

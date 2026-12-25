@@ -587,7 +587,7 @@ export async function createChromeHorse(mats) {
   return {
     mesh: container,
     get currentState() { return horseBrain.state; },
-    seatOffset: new THREE.Vector3(0, 0.82, 0.02), // Properly seated flush in the Western saddle!
+    seatOffset: new THREE.Vector3(0, 0.58, -0.05), // Deep, flush Western saddle seating (no floating!)
     adaptToTerrain(terrainHeightFn, yaw, turnRate, dt) {
       const x = container.position.x, z = container.position.z;
       const fx = Math.sin(yaw), fz = Math.cos(yaw);

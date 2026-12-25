@@ -25,10 +25,10 @@ export class HorseBrain {
       else this.gait = 'GALLOP';
       this.grazePitch = THREE.MathUtils.lerp(this.grazePitch, 0, Math.min(1, dt * 6));
       this.alertYaw = THREE.MathUtils.lerp(this.alertYaw, 0, Math.min(1, dt * 6));
-      const timeScale = this.gait === 'WALK' ? 0.45 + speed * 0.05
-        : this.gait === 'TROT' ? 0.72 + (speed - 4.5) * 0.055
-        : this.gait === 'CANTER' ? 1.08 + (speed - 10.0) * 0.055
-        : 1.45 + (speed - 16.0) * 0.05;
+      const timeScale = this.gait === 'WALK' ? 0.36 + speed * 0.04
+        : this.gait === 'TROT' ? 0.52 + (speed - 4.5) * 0.038
+        : this.gait === 'CANTER' ? 0.72 + (speed - 10.0) * 0.034
+        : 0.92 + Math.min(0.32, (speed - 16.0) * 0.025);
       return { gait: this.gait, timeScale, pitchBias: 0, yawBias: 0, rollBias: 0, breathe: 0, pawAnim: 0 };
     }
 

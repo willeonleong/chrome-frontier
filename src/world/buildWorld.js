@@ -1589,7 +1589,7 @@ export async function buildWorld(scene, mats, quality = 'high', perf = null) {
         succulentMatrices.push(dummy.matrix.clone());
       }
       bPlaced++;
-      if (sc > 1.2) physics.addSolidCylinder({ cx: rx, cz: rz, radius: sc * 1.8, minY: ry - 1, maxY: ry + sc * 3.0 });
+      physics.addSolidCylinder({ cx: rx, cz: rz, radius: Math.max(0.95, sc * 1.65), minY: ry - 1, maxY: ry + Math.max(1.8, sc * 3.0) });
     }
     for (let q = 0; q < 4; q++) {
       boulderPool.forEach((src, idx) => {

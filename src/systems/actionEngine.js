@@ -189,15 +189,15 @@ export class CharacterActionController {
       this.bones.spine.rotation.x += this.crouchWeight * 0.32;
     }
     if (this.state === 'RIDING') {
-      // Apply RELATIVE offsets to Mixamo Soldier.glb rest-pose legs (which have z ~= +/-PI in idle!)
-      // so Silas straddles the saddle naturally downward into the stirrups (zero flipped legs!)
-      if (this.bones.upLegL) { this.bones.upLegL.rotation.x += 0.78; this.bones.upLegL.rotation.z += 0.36; }
-      if (this.bones.upLegR) { this.bones.upLegR.rotation.x += 0.78; this.bones.upLegR.rotation.z -= 0.36; }
-      if (this.bones.lowLegL) this.bones.lowLegL.rotation.x -= 0.72;
-      if (this.bones.lowLegR) this.bones.lowLegR.rotation.x -= 0.72;
-      // Forward rider hands holding the reins
-      if (this.bones.armL) this.bones.armL.rotation.x += 0.42;
-      if (this.bones.armR) this.bones.armR.rotation.x += 0.42;
+      // Deep poised cowboy seat straddling the Western saddle cleanly into stirrups!
+      if (this.bones.upLegL) { this.bones.upLegL.rotation.x += 0.52; this.bones.upLegL.rotation.z += 0.42; }
+      if (this.bones.upLegR) { this.bones.upLegR.rotation.x += 0.52; this.bones.upLegR.rotation.z -= 0.42; }
+      if (this.bones.lowLegL) this.bones.lowLegL.rotation.x -= 0.58;
+      if (this.bones.lowLegR) this.bones.lowLegR.rotation.x -= 0.58;
+      // Confident reins grip + athletic forward lean scaling smoothly with gallop speed
+      if (this.bones.spine) this.bones.spine.rotation.x += Math.min(0.28, 0.06 + speed * 0.012);
+      if (this.bones.armL) this.bones.armL.rotation.x += 0.36;
+      if (this.bones.armR) this.bones.armR.rotation.x += 0.36;
     }
 
     // Lean & bank into turns/dodge

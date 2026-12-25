@@ -38,39 +38,91 @@
   <!-- Sergio Leone 2.35:1 Anamorphic Cinema Bars (glides in on Intro, Standoff, Pose & Dialogue!) -->
   <div id="cinema-bars"><div class="bar-top"></div><div class="bar-bot"></div></div>
 
-  <!-- Marathon-Inspired Minimal Digital Typography HUD -->
+  <!-- Ultra-Minimal Symbol-Based AAA HUD (Zero Text Redundancy) -->
   <div id="hud" style="display:none;">
-    <div id="quest-panel" class="hud-card">
-      <div class="sector-line">SECTOR // <span class="region-badge" id="region-name">QUICKSILVER</span></div>
-      <div class="quest-header">
-        <span class="quest-tag" id="quest-stage">01 / 04</span>
-        <span class="quest-title" id="quest-title">VANCE ALLOY</span>
-      </div>
-      <p id="quest-objective" class="quest-desc">Meet Sheriff Vance</p>
-      <div class="compass-row">
-        <span>DIST // <span id="objective-dist" class="compass-bearing">30 m</span></span>
-        <span id="hud-coords" class="hud-coords">000.0 / 000.0</span>
-      </div>
+    <div id="quest-panel" class="hud-card sym-compass">
+      <svg class="hud-sym" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+        <polygon points="12,2 16,12 12,22 8,12" />
+        <circle cx="12" cy="12" r="2" fill="currentColor" />
+      </svg>
+      <span id="objective-dist" class="compass-bearing">42m</span>
+      <span id="quest-stage" class="stage-pips">01/04</span>
+      <!-- Hidden compatibility nodes kept lightweight so JS references never fail -->
+      <span id="region-name" style="display:none;"></span>
+      <span id="quest-title" style="display:none;"></span>
+      <p id="quest-objective" style="display:none;"></p>
+      <span id="hud-coords" style="display:none;"></span>
     </div>
 
-    <div id="status-panel" class="hud-card compact">
-      <div class="status-row">
-        <span id="hud-atmos" class="pill tech">GOLDEN HOUR</span>
-        <span id="mount-status" class="pill">ON FOOT</span>
-        <span id="relic-counter" class="pill gold">✦ 0</span>
-      </div>
-      <div id="mini-hints" class="mini-hints">[G] WIND · [M] TOD · [X] STANDOFF · [ESC] MENU</div>
+    <div id="status-panel" class="hud-card sym-status">
+      <span id="hud-atmos" class="sym-chip dot-chip" title="Palette [B/M]">
+        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>
+        </svg>
+      </span>
+      <span id="mount-status" class="sym-chip" title="Mount [F]">
+        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 2L4 9l3 13h10l3-13z"/>
+        </svg>
+      </span>
+      <span id="relic-counter" class="sym-chip gold">✦ 0</span>
+      <div id="mini-hints" style="display:none;"></div>
     </div>
 
     <div id="crosshair"></div>
 
     <div id="interact-prompt" class="interact-pill" style="display:none;">
       <span id="interact-key" class="key-cap">E</span>
-      <span id="interact-label">Talk</span>
+      <span id="interact-label"></span>
     </div>
 
     <div id="toast" class="toast" style="display:none;"></div>
     <div id="tutorial-banner" style="display:none;"></div>
+
+    <!-- Impact Callout (Symbol / Manga Beat) -->
+    <div id="manga-callout" class="manga-callout" style="display:none;"></div>
+
+    <!-- Active Target Bar (HP + Posture only) -->
+    <div id="enemy-bar" class="enemy-bar" style="display:none;">
+      <div class="enemy-bar-head">
+        <span id="enemy-name"></span>
+        <span id="enemy-state" class="enemy-state-tag"></span>
+      </div>
+      <div class="enemy-hp-track"><div id="enemy-hp-fill"></div></div>
+      <div class="enemy-posture-track"><div id="enemy-posture-fill"></div></div>
+    </div>
+
+    <!-- Dynamic Style Rank Glyph (D -> SSS) -->
+    <div id="style-rank" class="style-rank" style="display:none;">
+      <div id="style-letter" class="style-letter">D</div>
+      <div class="style-meta">
+        <span id="style-label"></span>
+        <span id="style-combo">0</span>
+      </div>
+    </div>
+
+    <!-- Minimal Symbol Vital Bars (HP + Golden Spin) -->
+    <div id="combat-vitals" class="combat-vitals">
+      <div class="vital-row">
+        <svg class="vital-ico" viewBox="0 0 24 24" width="12" height="12" fill="#ff3b8d"><path d="M12 21s-7-4.5-9.5-9C.6 8.3 3 4 7 4c2.2 0 3.9 1.2 5 2.8C13.1 5.2 14.8 4 17 4c4 0 6.4 4.3 4.5 8-2.5 4.5-9.5 9-9.5 9z"/></svg>
+        <div class="vital-track hp"><div id="vital-hp-fill"></div></div>
+      </div>
+      <div class="vital-row">
+        <svg class="vital-ico" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="#d9ff4d" stroke-width="2.4"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2" fill="#d9ff4d"/></svg>
+        <div class="vital-track spin"><div id="vital-spin-fill"></div></div>
+      </div>
+    </div>
+
+    <!-- Quiet Icon-Only Quick Glyph Dock (Zero prose text!) -->
+    <div class="icon-dock">
+      <span class="ico-cap" title="Slash">⚔</span>
+      <span class="ico-cap" title="Parry">◈</span>
+      <span class="ico-cap" title="Spin [Q]">◎</span>
+      <span class="ico-cap" title="Focus [Tab]">⌖</span>
+      <span class="ico-cap" title="Palette [B]">◐</span>
+      <span class="ico-cap" title="Score [N]">♪</span>
+      <span class="ico-cap" title="Colliders [O]">▦</span>
+    </div>
   </div>
 
   <!-- Crisp Manga-Beat Dialogue Overlay -->

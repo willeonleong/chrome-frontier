@@ -143,10 +143,10 @@ export class PhysicsWorld {
 
   /**
    * Resolves horizontal collisions against solid boxes, cylinders, high deck edges,
-   * and the outer desert boundary. Runs 2 solver iterations for clean corner sliding.
+   * and the outer desert boundary. Runs 4 solver iterations for rock-solid corner sliding & zero tunneling.
    */
   resolveHorizontal(pos, radius, actorY, stepUp = 0.65, actorHeight = 1.9) {
-    for (let iter = 0; iter < 2; iter++) {
+    for (let iter = 0; iter < 4; iter++) {
       // 1. Solid OBB walls & buildings
       for (let i = 0; i < this.solids.length; i++) {
         const s = this.solids[i];
@@ -187,6 +187,38 @@ export class PhysicsWorld {
       pos.x *= s;
       pos.z *= s;
     }
+  }
+
+  /**
+   * Builds a toggleable 3D wireframe debug group showing every solid box & cylinder collider mold.
+   */
+  buildDebugWireframes(scene) {
+    if (this._debugGroup) {
+      this._debugGroup.visible = !this._debugGroup.visible;
+      return this._debugGroup.visible;
+    }
+    const grp = new THREE.Group();
+    const boxMat = new THREE.MeshBasicMaterial({ color: 0xff3b8d, wireframe: true, transparent: true, opacity: 0.72 });
+    const cylMat = new THREE.MeshBasicMaterial({ color: 0x28e6ff, wireframe: true, transparent: true, opacity: 0.72 });
+
+    for (const s of this.solids) {
+      const h = Math.max(0.5, Math.min(8, s.maxY - Math.max(0, s.minY)));
+      const geo = new THREE.BoxGeometry(s.halfW * 2, h, s.halfD * 2);
+      const m = new THREE.Mesh(geo, boxMat);
+      m.position.set(s.cx, Math.max(0, s.minY) + h * 0.5, s.cz);
+      m.rotation.y = s.rotY;
+      grp.add(m);
+    }
+    for (const c of this.cylinders) {
+      const h = Math.max(0.5, Math.min(8, c.maxY - Math.max(0, c.minY)));
+      const geo = new THREE.CylinderGeometry(c.radius, c.radius, h, 10, 1);
+      const m = new THREE.Mesh(geo, cylMat);
+      m.position.set(c.cx, Math.max(0, c.minY) + h * 0.5, c.cz);
+      grp.add(m);
+    }
+    scene.add(grp);
+    this._debugGroup = grp;
+    return true;
   }
 
   /**

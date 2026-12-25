@@ -9,6 +9,15 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { loadDesertHDRI, loadOvercastDesertHDRI, createMaterials } from '../systems/materials.js';
 import { createWorldLife } from '../systems/worldLife.js';
 import { createFrontierVfx } from '../systems/frontierVfx.js';
+import { createCombatVfx } from '../systems/combatVfx.js';
+import { CombatDirector } from '../systems/combatDirector.js';
+import { createDaliInterstellarMoon } from '../systems/daliSky.js';
+import { buildGoldRushAndSpiritWorld, adornSpiritualWarrior } from '../world/goldRushAndSpirit.js';
+import { buildBurningHorseEffigy } from '../world/burningHorseEffigy.js';
+import { buildHorizonWorld } from '../world/horizonWorld.js';
+import { createFocusScanner } from '../systems/focusScanner.js';
+import { createMicroActionsController } from '../systems/microActions.js';
+import { EcstasyScore } from '../audio/ecstasyScore.js';
 import { AtmosphereSystem } from '../systems/atmosphere.js';
 import { InputManager } from '../systems/input.js';
 import { PerformanceManager } from '../systems/performance.js';
@@ -17,13 +26,15 @@ import { getTerrainHeight, getRegionName } from '../world/terrain.js';
 import { buildWorld, loadGeologyAssets } from '../world/buildWorld.js';
 import { createPorchBay, createMullionedWindow, createWesternParapet } from '../world/modularArchitectureKit.js';
 import { createPlayerCharacter, createChromeHorse, createChromeNPC } from '../characters/buildCharacters.js';
+import { applySBRPlayerMold, applySBRHorseMold } from '../characters/sbrCoutureMold.js';
+import { applyUniqueGunslingerDesign } from '../characters/uniqueGunslinger.js';
 import { createMechanicalHound } from '../characters/buildMechanicalHound.js';
 import { QUESTS, NPC_SPECS } from '../data/npcsAndQuests.js';
 import { FrontierAudio } from '../audio/soundscape.js';
 
 const SAVE_KEY = 'chrome_frontier_save_v1';
 const BENCHMARK_MODE = new URLSearchParams(window.location.search).get('benchmark');
-const IS_BENCHMARK = BENCHMARK_MODE === '1' || BENCHMARK_MODE === 'worldlife' || BENCHMARK_MODE === 'curated' || BENCHMARK_MODE === 'approval';
+const IS_BENCHMARK = BENCHMARK_MODE === '1' || BENCHMARK_MODE === 'worldlife' || BENCHMARK_MODE === 'curated' || BENCHMARK_MODE === 'approval' || BENCHMARK_MODE === 'pipeline';
 
 // --- DOM References ---
 const container = document.getElementById('game-container');
@@ -52,6 +63,18 @@ const elInteractLabel = document.getElementById('interact-label');
 const elMiniHints = document.getElementById('mini-hints');
 const elToast = document.getElementById('toast');
 const elTutorial = document.getElementById('tutorial-banner');
+const elMangaCallout = document.getElementById('manga-callout');
+const elEnemyBar = document.getElementById('enemy-bar');
+const elEnemyName = document.getElementById('enemy-name');
+const elEnemyState = document.getElementById('enemy-state');
+const elEnemyHpFill = document.getElementById('enemy-hp-fill');
+const elEnemyPostureFill = document.getElementById('enemy-posture-fill');
+const elStyleRank = document.getElementById('style-rank');
+const elStyleLetter = document.getElementById('style-letter');
+const elStyleLabel = document.getElementById('style-label');
+const elStyleCombo = document.getElementById('style-combo');
+const elVitalHpFill = document.getElementById('vital-hp-fill');
+const elVitalSpinFill = document.getElementById('vital-spin-fill');
 
 const dlgOverlay = document.getElementById('dialogue-overlay');
 const dlgSpeaker = document.getElementById('dlg-speaker');
@@ -84,11 +107,24 @@ const state = {
 };
 
 const audio = new FrontierAudio();
+const ecstasyScore = new EcstasyScore();
+let burningEffigy = null;
+let horizonWorld = null;
+let focusScanner = null;
+let microActions = null;
+let sbrPlayerMold = null;
+let sbrHorseMold = null;
+let uniqueGunslinger = null;
+let clayMode = false;
+const clayOverrideMat = new THREE.MeshStandardMaterial({ color: 0x9ea2a8, roughness: 0.72, metalness: 0.08 });
+let tripLevel = 0; // 0 = CONTROLLED CINEMA (default — surges on combat/parry!), 1 = TRIP // PRISM, 2 = TRIP // MELT
+let inkMode = 0;   // 0 = CLEAN ART (default — zero clashing world outlines; SF6 ink bursts ONLY on impact!), 1 = DEBUG INK
+const TRIP_LABELS = ['CLEAN FILM', 'TRIP // PRISM', 'TRIP // MELT'];
 
 // --- WebGL2 Renderer + ACESFilmic Tone Mapping + Post-Processing Composer ---
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -112,11 +148,11 @@ sunPos.setFromSphericalCoords(1, phi, theta);
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
 
-// Half-resolution GTAOPass (75% less AO pixel fill-rate while preserving crisp contact grounding!)
-const gtaoPass = new GTAOPass(scene, camera, Math.floor(window.innerWidth * 0.5), Math.floor(window.innerHeight * 0.5));
+// Quarter-to-third-res GTAOPass (soft contact AO grounding with massive FPS boost!)
+const gtaoPass = new GTAOPass(scene, camera, Math.floor(window.innerWidth * 0.35), Math.floor(window.innerHeight * 0.35));
 gtaoPass.output = GTAOPass.OUTPUT.Default;
-gtaoPass.blendIntensity = 0.76;
-gtaoPass.updateGtaoMaterial({ radius: 0.60, distanceExponent: 1.8, thickness: 1.3, samples: 8 });
+gtaoPass.blendIntensity = 0.68;
+gtaoPass.updateGtaoMaterial({ radius: 0.60, distanceExponent: 1.8, thickness: 1.3, samples: 4 });
 composer.addPass(gtaoPass);
 
 const bloomPass = new UnrealBloomPass(
@@ -127,12 +163,20 @@ const bloomPass = new UnrealBloomPass(
 );
 composer.addPass(bloomPass);
 
-// Silky Jitter-Free Cinematic Frontier Color Grading (warm highlights / cool shadows + soft vignette, ZERO noisy grain flicker!)
+// Silky Hallucinogenic Prism / Double-Exposure Araki × Leone Post-Processing Shader
+// RGB prism smearing + liquid breathing warp + ghostly double-exposure echo + golden halation!
 const FrontierGradeShader = {
   uniforms: {
     tDiffuse:   { value: null },
     uTime:      { value: 0 },
     uPoseFlash: { value: 0 },
+    uShiftPulse:{ value: 0 },
+    uArakiAmt:  { value: 0.35 },
+    uTripLevel: { value: 0.0 },
+    uInkAmt:    { value: 0.0 },
+    uBeat:      { value: 0.0 },
+    uAccentCol: { value: new THREE.Color(0xff3b8d) },
+    uResolution:{ value: new THREE.Vector2(window.innerWidth, window.innerHeight) },
   },
   vertexShader: `
     varying vec2 vUv;
@@ -145,23 +189,70 @@ const FrontierGradeShader = {
     uniform sampler2D tDiffuse;
     uniform float uTime;
     uniform float uPoseFlash;
+    uniform float uShiftPulse;
+    uniform float uArakiAmt;
+    uniform float uTripLevel;
+    uniform float uInkAmt;
+    uniform float uBeat;
+    uniform vec3 uAccentCol;
+    uniform vec2 uResolution;
     varying vec2 vUv;
     void main() {
       vec2 centered = vUv - 0.5;
       float dist = length(centered);
-      vec3 col = texture2D(tDiffuse, vUv).rgb;
+      float trip = uTripLevel * 0.5; // 0.0, 0.5, 1.0
 
-      // Subtle warm-highlight / cool-shadow cinema split-toning
-      float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-      vec3 shadowTint = vec3(0.95, 0.98, 1.03);
-      vec3 highTint   = vec3(1.03, 1.00, 0.95);
-      col *= mix(shadowTint, highTint, smoothstep(0.18, 0.78, luma));
+      // 1. Subtle liquid hallucinogenic breathing UV melt (stronger on FULL MELT & beats!)
+      float waveX = sin(vUv.y * 10.0 + uTime * 1.4) * 0.0022 * trip * (0.4 + uBeat * 0.9 + uShiftPulse * 1.5);
+      float waveY = cos(vUv.x * 8.0 - uTime * 1.1) * 0.0016 * trip * (0.4 + uBeat * 0.9 + uShiftPulse * 1.5);
+      vec2 uvW = clamp(vUv + vec2(waveX, waveY) * smoothstep(0.15, 0.85, dist), 0.001, 0.999);
 
-      // Gentle filmic contrast curve
-      col = mix(col, col * col * (3.0 - 2.0 * clamp(col, 0.0, 1.0)), 0.11);
+      // 2. Hallucinogenic RGB / Violet / Acid-Green Horizontal Prism Smear!
+      float ab = (uShiftPulse * 0.011 + uPoseFlash * 0.004 + trip * (0.0045 + uBeat * 0.0045)) * (0.28 + dist * 1.15);
+      vec2 prismDir = normalize(centered + vec2(0.0001));
+      vec2 horiz = vec2(ab * 0.85, 0.0);
+      vec3 col;
+      col.r = texture2D(tDiffuse, clamp(uvW + horiz + prismDir * ab * 0.5, 0.001, 0.999)).r;
+      col.g = texture2D(tDiffuse, uvW).g;
+      col.b = texture2D(tDiffuse, clamp(uvW - horiz - prismDir * ab * 0.5, 0.001, 0.999)).b;
 
-      // Soft comfortable framing vignette
-      float vig = smoothstep(0.96, 0.38, dist);
+      // 3. Psychedelic Double-Exposure Ghost Echo (exact fever-dream cinema reference vibe!)
+      if (trip > 0.05) {
+        vec2 echoUv = clamp(0.5 + centered * (0.968 - 0.014 * sin(uTime * 0.8)), 0.001, 0.999);
+        vec3 echoCol = texture2D(tDiffuse, echoUv).rgb;
+        float echoLuma = dot(echoCol, vec3(0.2126, 0.7152, 0.0722));
+        // Only ghost bright highlights into iridescent cyan/magenta trails!
+        vec3 irid = mix(vec3(0.22, 1.0, 0.65), vec3(1.0, 0.22, 0.72), sin(uTime * 0.7 + vUv.x * 4.5) * 0.5 + 0.5);
+        col += echoCol * irid * smoothstep(0.45, 0.95, echoLuma) * trip * (0.19 + uBeat * 0.14);
+      }
+
+      // 4. Clean Art-Appreciative Cinema Grade (zero jarring full-screen outlines unless [U] toggled!)
+      vec2 px = 1.0 / max(uResolution, vec2(1.0));
+      float lC = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      if (uInkAmt > 0.01) {
+        float lR = dot(texture2D(tDiffuse, clamp(uvW + vec2(px.x * 1.4, 0.0), 0.001, 0.999)).rgb, vec3(0.2126, 0.7152, 0.0722));
+        float lL = dot(texture2D(tDiffuse, clamp(uvW - vec2(px.x * 1.4, 0.0), 0.001, 0.999)).rgb, vec3(0.2126, 0.7152, 0.0722));
+        float lU = dot(texture2D(tDiffuse, clamp(uvW + vec2(0.0, px.y * 1.4), 0.001, 0.999)).rgb, vec3(0.2126, 0.7152, 0.0722));
+        float lD = dot(texture2D(tDiffuse, clamp(uvW - vec2(0.0, px.y * 1.4), 0.001, 0.999)).rgb, vec3(0.2126, 0.7152, 0.0722));
+        float inkEdge = smoothstep(0.14, 0.34, abs(lR - lL) + abs(lU - lD));
+        col *= (1.0 - inkEdge * 0.45 * uInkAmt);
+      }
+
+      // 5. Lush Street Fighter 6 × Sergio Leone warm-highlight / cool-shadow split-tone
+      vec3 shadowTint = mix(vec3(0.96, 0.98, 1.03), vec3(0.95, 0.92, 1.06), uArakiAmt);
+      vec3 highTint   = mix(vec3(1.03, 1.00, 0.95), vec3(1.07, 1.01, 0.93), uArakiAmt);
+      col *= mix(shadowTint, highTint, smoothstep(0.18, 0.78, lC));
+
+      // 6. Controlled richness — vibrant without clipping or jarring washout
+      vec3 grey = vec3(lC);
+      col = mix(grey, col, 1.0 + 0.14 * uArakiAmt + 0.16 * trip + 0.24 * uShiftPulse);
+
+      // Subtle impact-only chromatic flash on Perfect Parry / Break / TUSK / Color Shift!
+      col = mix(col, mix(uAccentCol, vec3(1.0) - col, 0.18), clamp(uShiftPulse * 0.20, 0.0, 0.24));
+
+      // Filmic S-curve + soft comfortable cinema vignette
+      col = mix(col, col * col * (3.0 - 2.0 * clamp(col, 0.0, 1.0)), 0.10);
+      float vig = smoothstep(0.99, 0.38, dist);
       col *= mix(0.84, 1.0, vig);
 
       gl_FragColor = vec4(max(col, 0.0), 1.0);
@@ -193,26 +284,120 @@ scene.add(sunLight.target);
 const hemiLight = new THREE.HemisphereLight(0x9ecdf5, 0xcf8e48, 0.65);
 scene.add(hemiLight);
 
-// 7-Condition Gothic Industrial Western Time-of-Day & Weather Director (defaults to GOLDEN HOUR; [M] cycles!)
+// 11-Condition Time-of-Day Director (defaults to cohesive DARK INDUSTRIAL Western; [B] Araki Shift, [M] All!)
 const atmosphere = new AtmosphereSystem(scene, renderer, sunLight, hemiLight, sunPos);
 const initialMood = new URLSearchParams(window.location.search).get('mood') || 'golden';
 atmosphere.applyMood(initialMood);
 
+// Colossal Interstellar Salvador Dalí Moon suspended subtly above the desert canyon
+const daliMoon = createDaliInterstellarMoon(scene);
+daliMoon.syncMood(atmosphere.getCurrentMood());
+let goldRushWorld = null;
+
 let standoffMode = false;
+let shiftPulse = 0;
+let calloutTimer = null;
+
+function showMangaCallout(text, colorHex = '#d9ff4d') {
+  if (!elMangaCallout) return;
+  elMangaCallout.textContent = text;
+  elMangaCallout.style.color = colorHex;
+  elMangaCallout.style.display = 'none';
+  void elMangaCallout.offsetWidth; // Restart slam animation!
+  elMangaCallout.style.display = 'block';
+  clearTimeout(calloutTimer);
+  calloutTimer = setTimeout(() => { elMangaCallout.style.display = 'none'; }, 620);
+}
+
+function triggerArakiColorShift(silent = false) {
+  const m = atmosphere.cycleArakiMood();
+  if (daliMoon) daliMoon.syncMood(m);
+  if (goldRushWorld) goldRushWorld.syncMood(m);
+  if (horizonWorld) horizonWorld.syncMood(m);
+  if (elHudAtmos) {
+    elHudAtmos.style.color = m.accentHex || '#d9ff4d';
+    elHudAtmos.style.borderColor = m.accentHex || 'rgba(217,255,77,0.5)';
+  }
+  frontierGradePass.uniforms.uAccentCol.value.set(m.secondaryHex || '#ff3b8d');
+  shiftPulse = 1.0;
+  audio.playArakiShift();
+  camRumble.trigger(clock.elapsedTime, 0.55, 'pulse');
+  if (!silent) {
+    showMangaCallout('COLOR SHIFT!', m.accentHex || '#d9ff4d');
+    showToast(`ARAKI // ${m.name}`);
+  }
+}
+
 window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyM' && !e.repeat) {
     const m = atmosphere.cycleMood();
-    if (elHudAtmos) elHudAtmos.textContent = m.name;
+    if (daliMoon) daliMoon.syncMood(m);
+    if (goldRushWorld) goldRushWorld.syncMood(m);
+    if (horizonWorld) horizonWorld.syncMood(m);
+    if (elHudAtmos) {
+    elHudAtmos.style.color = m.accentHex || '#d9ff4d';
+    elHudAtmos.style.borderColor = m.accentHex || 'rgba(217,255,77,0.5)';
+  }
+    frontierGradePass.uniforms.uAccentCol.value.set(m.secondaryHex || '#ff3b8d');
+    shiftPulse = 0.65;
     showToast(m.name);
     audio.playChime(493.88, 0.25);
   } else if (state.mode === 'playing' && e.code === 'KeyX' && !e.repeat) {
     standoffMode = !standoffMode;
     showToast(standoffMode ? 'STANDOFF // 2.35:1' : 'EXPLORE // WIDE');
+  } else if (state.mode === 'playing' && e.code === 'KeyH' && !e.repeat) {
+    tripLevel = (tripLevel + 1) % 3;
+    shiftPulse = tripLevel === 2 ? 0.95 : 0.45;
+    showMangaCallout(TRIP_LABELS[tripLevel], tripLevel === 2 ? '#ff3b8d' : '#d9ff4d');
+    showToast(`HALLUCINATION // ${TRIP_LABELS[tripLevel]}`);
+  } else if (e.code === 'KeyN' && !e.repeat) {
+    const on = ecstasyScore.toggle();
+    showToast(on ? 'SCORE // ECSTASY OF GOLD ON' : 'SCORE // MUTED');
+  } else if (e.code === 'KeyU' && !e.repeat) {
+    inkMode = inkMode ? 0 : 1;
+    shiftPulse = Math.max(shiftPulse, 0.55);
+    showMangaCallout(inkMode ? 'SUMI-E INK!' : 'SMOOTH FILM', inkMode ? '#ffd23f' : '#9db2c7');
+    showToast(inkMode ? 'ART STYLE // SF4 SUMI-E INK & BRUSH' : 'ART STYLE // CLEAN CINEMA');
+  } else if (e.code === 'KeyO' && !e.repeat) {
+    if (world && world.physics) {
+      const on = world.physics.buildDebugWireframes(scene);
+      showToast(on ? '▦ ON' : '▦ OFF');
+    }
+  } else if (e.code === 'KeyY' && !e.repeat) {
+    clayMode = !clayMode;
+    scene.traverse((obj) => {
+      if (!obj.isMesh || obj === atmosphere.skyDome) return;
+      if (obj.material && obj.material.isShaderMaterial && !obj.castShadow) return;
+      if (clayMode) {
+        if (obj.userData._origMat === undefined) obj.userData._origMat = obj.material;
+        obj.material = clayOverrideMat;
+      } else if (obj.userData._origMat !== undefined) {
+        obj.material = obj.userData._origMat;
+        delete obj.userData._origMat;
+      }
+    });
+    showMangaCallout(clayMode ? 'CLAY MOLD!' : 'FULL PBR', clayMode ? '#d8dce2' : '#d9ff4d');
+    showToast(clayMode ? '◐ CLAY MOLD' : '◐ FULL PBR');
+  } else if (state.mode === 'playing' && e.code === 'Tab' && !e.repeat) {
+    e.preventDefault();
+    if (focusScanner && player) {
+      const mNow = atmosphere.getCurrentMood();
+      focusScanner.trigger(
+        player.mesh.position,
+        combatDirector ? combatDirector.enemies : [],
+        new THREE.Color(mNow.accentHex || '#28e6ff').getHex()
+      );
+      shiftPulse = Math.max(shiftPulse, 0.42);
+      audio.playChime(1046.5, 0.55);
+      audio.playChime(523.25, 0.65);
+      showMangaCallout('FOCUS!', '#28e6ff');
+      showToast('HORIZON FOCUS // SCANNING SECTOR');
+    }
   }
 });
 
 // --- Async Initialization: CC0 Desert HDRI + PBR Materials + GLB Hero Assets + World Life ---
-let world, worldLife, frontierVfx, player, horse, npcs = [], hounds = [];
+let world, worldLife, frontierVfx, combatVfx, combatDirector, player, horse, npcs = [], hounds = [];
 let smokeTimer = 0;
 let currentInteractTarget = null;
 let toastTimer = null;
@@ -248,10 +433,11 @@ function showToast(msg) {
 function updateQuestHUD() {
   if (!world) return;
   const q = QUESTS[Math.min(state.questStep, QUESTS.length - 1)];
-  elQuestStage.textContent = q.stage;
-  elQuestTitle.textContent = q.title;
-  elQuestObj.textContent = q.objective;
-  elMountStatus.textContent = state.isRiding ? 'MOUNTED' : 'ON FOOT';
+  elQuestStage.textContent = q.stage.replace(/\s+/g, '');
+  if (elMountStatus) {
+    elMountStatus.style.borderColor = state.isRiding ? 'rgba(217, 255, 77, 0.85)' : 'rgba(255, 255, 255, 0.18)';
+    elMountStatus.style.color = state.isRiding ? '#d9ff4d' : 'rgba(255, 255, 255, 0.82)';
+  }
   elRelicCounter.textContent = `✦ ${state.relicCount}`;
   // Hide unnatural vertical blue laser beacon — Guiding Wind [G] & clean HUD distance guide the player naturally!
   world.beacon.visible = false;
@@ -269,6 +455,81 @@ async function initEngine() {
 
   loadingFill.style.width = '55%';
   const mats = createMaterials();
+
+  if (BENCHMARK_MODE === 'pipeline') {
+    // === ZERO-BUDGET CC0 ASSET PIPELINE PREVIEW (?benchmark=pipeline) ===
+    // Displays fetched Poly Haven HDRI, 3x 4K PBR Material Spheres, and 2x Photorealistic Props!
+    const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+    const { RGBELoader } = await import('three/addons/loaders/RGBELoader.js');
+    const benchGrp = new THREE.Group();
+    scene.add(benchGrp);
+
+    // Load fetched Poly Haven rogland_sunset 2K HDRI for global illumination & reflections
+    const rgbe = new RGBELoader();
+    rgbe.load('./assets/pipeline_preview/hdris/rogland_sunset_2k.hdr', (hdr) => {
+      hdr.mapping = THREE.EquirectangularReflectionMapping;
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      const envMap = pmrem.fromEquirectangular(hdr).texture;
+      scene.environment = envMap;
+      scene.background = hdr;
+      scene.backgroundBlurriness = 0.08;
+      pmrem.dispose();
+    });
+
+    // Ground plane
+    const floor = new THREE.Mesh(
+      new THREE.CircleGeometry(18, 48),
+      new THREE.MeshStandardMaterial({ color: 0x3b3632, roughness: 0.9, metalness: 0.05 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    benchGrp.add(floor);
+
+    // 3 Fetched 4K PBR Material Preview Spheres (Poly Haven + ambientCG!)
+    const texLoader = new THREE.TextureLoader();
+    const matDefs = [
+      { label: 'Weathered Timber', x: -3.2, diff: './assets/pipeline_preview/textures/weathered_peeling_timber/diff.jpg', nor: './assets/pipeline_preview/textures/weathered_peeling_timber/nor.jpg', rough: './assets/pipeline_preview/textures/weathered_peeling_timber/rough.jpg' },
+      { label: 'Concrete 044D',    x:  0.0, diff: './assets/pipeline_preview/textures/Concrete044D/Concrete044D_4K-JPG_Color.jpg', nor: './assets/pipeline_preview/textures/Concrete044D/Concrete044D_4K-JPG_NormalGL.jpg', rough: './assets/pipeline_preview/textures/Concrete044D/Concrete044D_4K-JPG_Roughness.jpg' },
+      { label: 'Rust 009',         x:  3.2, diff: './assets/pipeline_preview/textures/Rust009/Rust009_4K-JPG_Color.jpg', nor: './assets/pipeline_preview/textures/Rust009/Rust009_4K-JPG_NormalGL.jpg', rough: './assets/pipeline_preview/textures/Rust009/Rust009_4K-JPG_Roughness.jpg', metal: 0.65 },
+    ];
+    for (const md of matDefs) {
+      const mMap = texLoader.load(md.diff); mMap.colorSpace = THREE.SRGBColorSpace;
+      const mNor = texLoader.load(md.nor);
+      const mRgh = texLoader.load(md.rough);
+      const sph = new THREE.Mesh(
+        new THREE.SphereGeometry(0.95, 48, 36),
+        new THREE.MeshStandardMaterial({ map: mMap, normalMap: mNor, roughnessMap: mRgh, metalness: md.metal || 0.08, roughness: 1.0 })
+      );
+      sph.position.set(md.x, 1.35, -1.8);
+      sph.castShadow = true; sph.receiveShadow = true;
+      benchGrp.add(sph);
+    }
+
+    // 2 Fetched Photorealistic Props (grounded via Box3 bottom-center!)
+    const gl = new GLTFLoader();
+    const propDefs = [
+      { url: './assets/pipeline_preview/models/bench_vice_01/bench_vice_01_2k.gltf', x: -1.8, z: 1.8, targetH: 0.85 },
+      { url: './assets/pipeline_preview/models/steel_frame_shelves_01/steel_frame_shelves_01_2k.gltf', x: 2.2, z: 1.4, targetH: 2.1 },
+    ];
+    for (const pd of propDefs) {
+      gl.load(pd.url, (gltf) => {
+        const m = gltf.scene;
+        const b = new THREE.Box3().setFromObject(m);
+        const s = new THREE.Vector3(); b.getSize(s);
+        m.scale.setScalar(pd.targetH / Math.max(0.05, s.y));
+        const b2 = new THREE.Box3().setFromObject(m);
+        m.position.set(pd.x, -b2.min.y, pd.z);
+        m.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
+        benchGrp.add(m);
+      });
+    }
+
+    loadingFill.style.width = '100%';
+    loadingScreen.classList.remove('active');
+    camera.position.set(0.0, 2.6, 8.2);
+    camera.lookAt(0.0, 1.3, 0.0);
+    return;
+  }
 
   if (BENCHMARK_MODE === 'approval') {
     // === SECTION 6 VISUAL APPROVAL LIBRARY (?benchmark=approval): 11 PBR Families + Modular Kit + Hero Assets ===
@@ -466,6 +727,22 @@ async function initEngine() {
   world = await buildWorld(scene, mats, state.quality, perf);
   worldLife = createWorldLife(scene, state.quality);
   frontierVfx = createFrontierVfx(scene, sunPos);
+  goldRushWorld = buildGoldRushAndSpiritWorld(scene, world.physics);
+  goldRushWorld.syncMood(atmosphere.getCurrentMood());
+  burningEffigy = buildBurningHorseEffigy(scene, mats, { x: 13.8, z: 12.6 }, world.physics);
+  horizonWorld = buildHorizonWorld(scene, mats);
+  horizonWorld.syncMood(atmosphere.getCurrentMood());
+  focusScanner = createFocusScanner(scene);
+  combatVfx = createCombatVfx(scene);
+  combatDirector = new CombatDirector({
+    scene,
+    combatVfx,
+    audio,
+    onCallout: showMangaCallout,
+    onToast: showToast,
+    onColorShiftPulse: (amt) => { shiftPulse = Math.max(shiftPulse, amt); },
+    onCameraShake: (amt, type) => { camRumble.trigger(clock.elapsedTime, amt, type); },
+  });
   loadingFill.style.width = '80%';
 
   // Load Mixamo Skeletal Chrome Gunslinger & Sculpted Galloping Chrome Horse
@@ -474,6 +751,7 @@ async function initEngine() {
   player.mesh.position.set(startX, world.physics.getSupportHeight(startX, startZ, 5, 10), startZ);
   player.mesh.rotation.y = Math.PI;
   scene.add(player.mesh);
+  microActions = createMicroActionsController(player.mesh);
 
   horse = await createChromeHorse(mats);
   const hx0 = 34.0, hz0 = -14.0;
@@ -481,12 +759,15 @@ async function initEngine() {
   horse.mesh.rotation.y = -Math.PI * 0.68;
   scene.add(horse.mesh);
 
-  // Build 8 Distinct Biomechanical NPCs grounded accurately on terrain OR elevated decks/terraces!
-  npcs = NPC_SPECS.map((spec) => {
+  // Build 8 Distinct NPCs — adorn 2 plaza guardians as Heroic Spiritual Warriors (eagle-feather war-bonnet & woven spirit mantle!)
+  npcs = NPC_SPECS.map((spec, idx) => {
     const npcObj = createChromeNPC(spec, mats);
     const ny = world.physics.getSupportHeight(spec.x, spec.z, 12.0, 20.0);
     npcObj.mesh.position.set(spec.x, ny, spec.z);
     npcObj.mesh.rotation.y = spec.rotY;
+    if (idx === 1 || idx === 5) {
+      adornSpiritualWarrior(npcObj.mesh, idx === 1 ? 'keeper' : 'scout');
+    }
     scene.add(npcObj.mesh);
     return { spec, obj: npcObj };
   });
@@ -505,14 +786,24 @@ async function initEngine() {
   mats.mirrorChrome.envMap = cubeRT.texture;
   mats.mirrorChrome.needsUpdate = true;
 
-  // Spawn 2 Articulated Mechanical Frontier Hounds ("IRONHOUND" patrol & player-investigation FSM!)
+  // Spawn 3 Articulated Mechanical Frontier Duelists (2 IRONHOUND + 1 Boss D4C // MERCURY ALPHA!)
   const hound1 = createMechanicalHound(mats, { x: 5.2, z: -8.2, patrolRadius: 5.5 });
   hound1.mesh.position.y = world.physics.getSupportHeight(5.2, -8.2, 4, 8);
   scene.add(hound1.mesh);
-  const hound2 = createMechanicalHound(mats, { x: 18.5, z: 7.5, patrolRadius: 6.0 });
-  hound2.mesh.position.y = world.physics.getSupportHeight(18.5, 7.5, 4, 8);
+  const hound2 = createMechanicalHound(mats, { x: -6.4, z: -7.6, patrolRadius: 6.0 });
+  hound2.mesh.position.y = world.physics.getSupportHeight(-6.4, -7.6, 4, 8);
   scene.add(hound2.mesh);
-  hounds.push(hound1, hound2);
+  const bossHound = createMechanicalHound(mats, { x: 0.4, z: -13.2, patrolRadius: 7.0 });
+  bossHound.mesh.scale.setScalar(1.38);
+  bossHound.mesh.position.y = world.physics.getSupportHeight(0.4, -13.2, 4, 8);
+  scene.add(bossHound.mesh);
+  hounds.push(hound1, hound2, bossHound);
+
+  if (combatDirector) {
+    combatDirector.registerEnemy(hound1, { name: 'REDROCK BANDIT', maxHp: 110, maxPosture: 90 });
+    combatDirector.registerEnemy(hound2, { name: 'GILDED OUTLAW', maxHp: 110, maxPosture: 90 });
+    combatDirector.registerEnemy(bossHound, { name: 'EL DORADO // GOLD BARON', isBoss: true, maxHp: 240, maxPosture: 130 });
+  }
 
   // Re-apply initial lighting mood now that all town practical lamps & interiors exist
   atmosphere.applyMood(initialMood);
@@ -598,7 +889,7 @@ function handleDialogueAction(action) {
     showToast('ARGENTUM UNLOCKED • MISSION 3: THE STRANGER'); audio.playMeridianChord(); saveProgress(true);
   } else if (action === 'unlock_horse') {
     state.horseUnlocked = true;
-    showToast('CHROME HORSE ARGENTUM UNLOCKED — PRESS [E] NEAR HORSE TO MOUNT'); audio.playChime(659.25, 0.35); saveProgress(true);
+    showToast('ARGENTUM UNLOCKED · [F]'); audio.playChime(659.25, 0.35); saveProgress(true);
   } else if (action === 'advance_to_5' && state.questStep < 5) {
     state.questStep = 5; state.horseUnlocked = true;
     showToast('MISSION 4: RIDE TO MIRAGE RELAY & THE SILVER MERIDIAN'); audio.playMeridianChord(); saveProgress(true);
@@ -654,7 +945,7 @@ dlgOverlay.addEventListener('click', (e) => {
 });
 
 // --- Controls & Physics (InputManager handles Keyboard + PlayStation Gamepad) ---
-let camYaw = 0, camPitch = 0.11, velY = 0, isGrounded = true;
+let camYaw = 0, camPitch = 0.01, velY = 0, isGrounded = true;
 let isDragging = false, lastMouseX = 0, lastMouseY = 0, stepTimer = 0;
 
 function handleHorseAction() {
@@ -699,16 +990,34 @@ function handleGuidingWind() {
 
 function fireGoldenSpin() {
   if (!frontierVfx || !world || !player || shotCooldown > 0 || state.isRiding) return;
-  shotCooldown = 0.36;
+  shotCooldown = 0.34;
   player.triggerAction('DRAW_AIM', 0.55);
   const origin = player.mesh.position.clone().add(new THREE.Vector3(0, 1.55, 0));
   const dir = new THREE.Vector3();
   camera.getWorldDirection(dir);
+  // Subtle homing assist toward nearest active enemy for effortless Steel Ball Run curve shots!
+  const aimTarget = combatDirector ? combatDirector.getActiveTarget(player.mesh.position) : null;
+  if (aimTarget) {
+    const toE = aimTarget.obj.mesh.position.clone().add(new THREE.Vector3(0, 0.9, 0)).sub(origin).normalize();
+    if (toE.dot(dir) > 0.35) dir.copy(toE);
+  }
   origin.addScaledVector(dir, 0.8);
   audio.playChime(880, 0.14);
   camRumble.trigger(clock.elapsedTime, 0.38, 'pulse');
   poseFlash = Math.max(poseFlash, 0.45);
-  frontierVfx.spawnGoldenSpinShot(origin, dir, world.shootables || [], (target, msg) => {
+  const enemyTargets = combatDirector
+    ? combatDirector.enemies.filter((e) => !e.dead).map((e) => ({
+      id: e.id,
+      mesh: e.obj.mesh,
+      radius: e.isBoss ? 1.85 : 1.35,
+      onHit: () => {
+        combatDirector.applySpinShotHit(e, dir);
+        return null;
+      },
+    }))
+    : [];
+  const allTargets = [...(world.shootables || []), ...enemyTargets];
+  frontierVfx.spawnGoldenSpinShot(origin, dir, allTargets, (target, msg) => {
     audio.playChime(target.id === 'belfry_bell' ? 523.25 : 1046.5, 0.42);
     camRumble.trigger(clock.elapsedTime, 0.65, 'land');
     poseFlash = 0.85;
@@ -716,18 +1025,14 @@ function fireGoldenSpin() {
   });
 }
 
-window.addEventListener('keydown', (e) => {
-  if (state.mode === 'playing' && e.code === 'KeyQ' && !e.repeat) {
-    fireGoldenSpin();
-  }
-});
-
 renderer.domElement.addEventListener('mousedown', (e) => {
   if (state.mode !== 'playing') return;
   audio.init();
-  if (e.button === 0 && input.aim) {
-    fireGoldenSpin();
-    return;
+  if (e.button === 0 && !state.isRiding && combatDirector) {
+    const mood = atmosphere.getCurrentMood();
+    combatDirector.triggerAttack(player, camera, mood.accentHex, mood.secondaryHex);
+  } else if (e.button === 2 && !state.isRiding && combatDirector) {
+    combatDirector.triggerParry(player);
   }
   isDragging = true; lastMouseX = e.clientX; lastMouseY = e.clientY;
   if (!document.pointerLockElement && renderer.domElement.requestPointerLock) {
@@ -856,7 +1161,9 @@ function renderInventory() {
   }
 }
 function startGame(isContinue = false) {
-  audio.init(); if (isContinue) loadProgress();
+  audio.init();
+  ecstasyScore.start();
+  if (isContinue) loadProgress();
   titleScreen.classList.remove('active'); hud.style.display = 'block';
   elTutorial.style.display = 'block'; setTimeout(() => { elTutorial.style.display = 'none'; }, 10000);
   state.mode = 'playing';
@@ -894,7 +1201,7 @@ document.getElementById('btn-play-again').addEventListener('click', () => { loca
 document.getElementById('sel-quality').addEventListener('change', (e) => {
   state.quality = e.target.value;
   const isHigh = state.quality === 'high';
-  renderer.setPixelRatio(isHigh ? Math.min(window.devicePixelRatio, 2) : 1);
+  renderer.setPixelRatio(isHigh ? Math.min(window.devicePixelRatio, 1.25) : 1);
   gtaoPass.enabled = isHigh;
   bloomPass.enabled = isHigh;
   sunLight.shadow.mapSize.set(isHigh ? 2048 : 1024, isHigh ? 2048 : 1024);
@@ -909,7 +1216,8 @@ window.addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
   composer.setSize(window.innerWidth, window.innerHeight);
-  gtaoPass.setSize(Math.floor(window.innerWidth * 0.5), Math.floor(window.innerHeight * 0.5));
+  gtaoPass.setSize(Math.floor(window.innerWidth * 0.35), Math.floor(window.innerHeight * 0.35));
+  frontierGradePass.uniforms.uResolution.value.set(window.innerWidth, window.innerHeight);
 });
 
 // --- Main Loop ---
@@ -917,10 +1225,20 @@ const clock = new THREE.Clock();
 
 function animate() {
   requestAnimationFrame(animate);
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const rawDt = Math.min(clock.getDelta(), 0.05);
+  const timeScale = combatDirector && state.mode === 'playing' ? combatDirector.getTimeScale(rawDt) : 1.0;
+  const dt = rawDt * timeScale;
   const elapsed = clock.elapsedTime;
 
   if (state.mode === 'benchmark') {
+    if (BENCHMARK_MODE === 'pipeline') {
+      const a = elapsed * 0.18;
+      camera.position.set(Math.sin(a) * 8.4, 2.4, Math.cos(a) * 8.4);
+      camera.lookAt(0.0, 1.25, -0.2);
+      composer.render();
+      return;
+    }
+
     if (BENCHMARK_MODE === 'approval') {
       if (worldLife) worldLife.update(dt, elapsed, player ? player.mesh.position : new THREE.Vector3());
       if (player) player.updateAnimation(dt, 0, true, false, 0, false, 0.55);
@@ -1008,12 +1326,35 @@ function animate() {
       hounds[hi].update(dt, elapsed, pPos, smoothSpeed, world.physics);
     }
     atmosphere.update(elapsed, focusPos);
+    if (daliMoon) daliMoon.update(elapsed, focusPos, camera.position);
+    if (goldRushWorld) goldRushWorld.update(elapsed);
   }
-  if (shotCooldown > 0) shotCooldown -= dt;
-  if (poseCamTimer > 0) poseCamTimer = Math.max(0, poseCamTimer - dt);
-  if (poseFlash > 0) poseFlash = Math.max(0, poseFlash - dt * 2.4);
+  if (shotCooldown > 0) shotCooldown -= rawDt;
+  if (poseCamTimer > 0) poseCamTimer = Math.max(0, poseCamTimer - rawDt);
+  if (poseFlash > 0) poseFlash = Math.max(0, poseFlash - rawDt * 2.4);
+  if (shiftPulse > 0) shiftPulse = Math.max(0, shiftPulse - rawDt * 2.1);
+  if (combatVfx) combatVfx.update(dt);
+  const activeMoodNow = atmosphere.getCurrentMood();
+  const beatPulse = ecstasyScore.getBeatPulse();
+  if (burningEffigy) burningEffigy.update(dt, elapsed, beatPulse);
+  if (sbrPlayerMold) sbrPlayerMold.update(elapsed, smoothSpeed);
+  if (uniqueGunslinger) uniqueGunslinger.update(elapsed, smoothSpeed);
+  if (sbrHorseMold) sbrHorseMold.update(elapsed, state.isRiding ? smoothSpeed : 0);
+  if (horizonWorld) {
+    const inter0 = player ? player.mesh.position : null;
+    const inter1 = horse ? horse.mesh.position : null;
+    const nearE = combatDirector && player ? combatDirector.getActiveTarget(player.mesh.position) : null;
+    const inter2 = nearE ? nearE.obj.mesh.position : null;
+    horizonWorld.update(dt, elapsed, beatPulse, [inter0, inter1, inter2]);
+  }
+  if (focusScanner) focusScanner.update(dt, elapsed);
   frontierGradePass.uniforms.uTime.value = elapsed;
   frontierGradePass.uniforms.uPoseFlash.value = poseFlash;
+  frontierGradePass.uniforms.uShiftPulse.value = shiftPulse;
+  frontierGradePass.uniforms.uArakiAmt.value = activeMoodNow.isAraki ? 0.55 : 0.0;
+  frontierGradePass.uniforms.uTripLevel.value = tripLevel;
+  frontierGradePass.uniforms.uInkAmt.value = inkMode;
+  frontierGradePass.uniforms.uBeat.value = beatPulse;
 
   // Poll unified Keyboard + PlayStation Gamepad input!
   input.poll(dt);
@@ -1068,14 +1409,11 @@ function animate() {
   }
 
   if (state.mode === 'playing' && world && player && horse) {
-    // Dynamic HUD button prompts matching active input device (PlayStation vs Keyboard)
-    if (elMiniHints) {
-      elMiniHints.innerHTML = `[${input.prompt('wind')}] WIND &nbsp;·&nbsp; [M] TOD &nbsp;·&nbsp; [X] STANDOFF &nbsp;·&nbsp; [ESC] MENU`;
-    }
-    if (elHudAtmos) elHudAtmos.textContent = atmosphere.getCurrentMood().name;
-    if (elHudCoords) {
-      const aP = state.isRiding ? horse.mesh.position : player.mesh.position;
-      elHudCoords.textContent = `${aP.x >= 0 ? '+' : ''}${aP.x.toFixed(1)} / ${aP.z >= 0 ? '+' : ''}${aP.z.toFixed(1)}`;
+    // Keep symbol-based HUD icon badges tinted cleanly (zero redundant text overwrite!)
+    if (elHudAtmos) {
+      const mNow = atmosphere.getCurrentMood();
+      elHudAtmos.style.color = mNow.accentHex || '#d9ff4d';
+      elHudAtmos.style.borderColor = mNow.accentHex || 'rgba(217,255,77,0.5)';
     }
 
     // Analog Right-Stick Camera Orbit
@@ -1084,10 +1422,25 @@ function animate() {
       camPitch = Math.max(-0.22, Math.min(1.02, camPitch + input.camDeltaY));
     }
 
-    // Context-sensitive button actions + Character Action Engine gestures (Crouch, Wave, Pose, Draw/Aim)
+    // Context-sensitive button actions + Phantom Blade Zero × Steel Ball Run combat controls!
     if (input.consume('interact')) tryInteract();
     if (input.consume('horseAction')) handleHorseAction();
     if (input.consume('guidingWind')) handleGuidingWind();
+    if (input.consume('arakiShift')) triggerArakiColorShift(false);
+    if (input.consume('respawnWave') && combatDirector) {
+      combatDirector.respawnWave(player.mesh.position, (x, z, y, step) => world.physics.getSupportHeight(x, z, y, step));
+    }
+    if (input.consume('attack') && !state.isRiding && combatDirector) {
+      const mNow = atmosphere.getCurrentMood();
+      combatDirector.triggerAttack(player, camera, mNow.accentHex, mNow.secondaryHex);
+    }
+    if (input.consume('parry') && !state.isRiding && combatDirector) {
+      combatDirector.triggerParry(player);
+    }
+    if (input.consume('spin')) fireGoldenSpin();
+    if (input.consume('ultimate') && !state.isRiding && combatDirector) {
+      combatDirector.triggerInfiniteRotation(player, () => triggerArakiColorShift(true));
+    }
     if (input.consume('crouch') && !state.isRiding) {
       isCrouching = !isCrouching;
       showToast(isCrouching ? 'CROUCH' : 'STAND');
@@ -1147,12 +1500,16 @@ function animate() {
     if (dodgeTimer > 0) dodgeTimer -= dt;
     if (input.consume('dodge') && !state.isRiding && isGrounded && dodgeCooldown <= 0) {
       dodgeTimer = 0.30;
-      dodgeCooldown = 0.72;
+      dodgeCooldown = 0.62;
       if (hasInput) dodgeDir.copy(moveDir).normalize();
       else dodgeDir.set(Math.sin(actor.rotation.y), 0, Math.cos(actor.rotation.y));
       audio.playDodge();
       camRumble.trigger(elapsed, 0.45, 'land');
       if (frontierVfx) frontierVfx.spawnDustBurst(actor.position, 5, 1.15);
+      if (combatDirector) {
+        const mNow = atmosphere.getCurrentMood();
+        combatDirector.onPlayerDodge(actor.position, actor.rotation.y, mNow.secondaryHex || '#28d6e8');
+      }
     }
 
     const isDodging = dodgeTimer > 0;
@@ -1210,8 +1567,10 @@ function animate() {
           player.triggerStumble(0.65);
           showToast('STUMBLE · RECOVER');
           camRumble.trigger(elapsed, 1.35, 'land');
+          if (microActions) microActions.onLand(1.4);
         } else {
           camRumble.trigger(elapsed, state.isRiding ? 1.1 : 0.75, 'land');
+          if (microActions) microActions.onLand(Math.min(1.0, Math.max(0.35, dropH * 0.6)));
         }
         if (frontierVfx) frontierVfx.spawnDustBurst(actor.position, 5, state.isRiding ? 1.4 : 0.95);
       }
@@ -1246,13 +1605,64 @@ function animate() {
     const windStr = worldLife ? worldLife.windUniforms.uWindStrength.value : 0.55;
     if (state.isRiding) {
       player.mesh.position.copy(horse.mesh.position);
-      player.mesh.position.y += horse.seatOffset.y;
+      const strideBob = smoothSpeed > 0.6 ? Math.sin(elapsed * (6.2 + smoothSpeed * 0.25)) * Math.min(0.08, smoothSpeed * 0.004) : 0;
+      player.mesh.position.y += horse.seatOffset.y + strideBob;
       player.mesh.rotation.y = horse.mesh.rotation.y;
       horse.updateAnimation(dt, smoothSpeed);
       player.updateAnimation(dt, smoothSpeed, true, true, turnRate, false, windStr, false, false);
     } else {
       horse.updateAnimation(dt, horseAutoSpeed);
       player.updateAnimation(dt, smoothSpeed, isGrounded, false, turnRate, isDodging, windStr, isCrouching, isAiming);
+      if (microActions) {
+        const nearThreat = combatDirector ? combatDirector.getActiveTarget(player.mesh.position) : null;
+        let lookPos = nearThreat ? nearThreat.obj.mesh.position : null;
+        if (!lookPos && npcs.length > 0) {
+          let bestD = 12;
+          for (const n of npcs) {
+            const d = n.obj.mesh.position.distanceTo(player.mesh.position);
+            if (d < bestD) { bestD = d; lookPos = n.obj.mesh.position; }
+          }
+        }
+        microActions.update(dt, elapsed, {
+          speed: smoothSpeed,
+          turnRate,
+          isGrounded,
+          isRiding: false,
+          lookTargetPos: lookPos,
+        });
+      }
+    }
+
+    // Update Phantom Blade Zero × Steel Ball Run combat director & live HUD gauges
+    if (combatDirector && !state.isRiding) {
+      combatDirector.update(dt, elapsed, player, camera, world.physics);
+      if (elVitalHpFill) elVitalHpFill.style.width = `${Math.max(0, (combatDirector.hp / combatDirector.maxHp) * 100)}%`;
+      if (elVitalSpinFill) elVitalSpinFill.style.width = `${Math.max(0, (combatDirector.spin / combatDirector.maxSpin) * 100)}%`;
+
+      const sr = combatDirector.getStyleRank();
+      if (elStyleRank) {
+        const showStyle = combatDirector.stylePoints > 20 || combatDirector.hitCombo > 0;
+        elStyleRank.style.display = showStyle ? 'flex' : 'none';
+        if (showStyle) {
+          elStyleLetter.textContent = sr.rank;
+          elStyleLetter.style.color = sr.color;
+          elStyleLabel.textContent = sr.label;
+          elStyleCombo.textContent = `${combatDirector.hitCombo} HIT`;
+        }
+      }
+
+      const activeEnemy = combatDirector.getActiveTarget(player.mesh.position);
+      if (elEnemyBar) {
+        if (activeEnemy) {
+          elEnemyBar.style.display = 'block';
+          elEnemyName.textContent = activeEnemy.name;
+          elEnemyState.textContent = activeEnemy.state === 'STAGGERED' ? 'BREAK!' : activeEnemy.state === 'TELEGRAPH' ? 'DEFLECT!' : '';
+          elEnemyHpFill.style.width = `${Math.max(0, (activeEnemy.hp / activeEnemy.maxHp) * 100)}%`;
+          elEnemyPostureFill.style.width = `${Math.max(0, (activeEnemy.posture / activeEnemy.maxPosture) * 100)}%`;
+        } else {
+          elEnemyBar.style.display = 'none';
+        }
+      }
     }
 
     // Landmark discovery check + NSP Meridian Pulse camera rumble!
@@ -1316,8 +1726,8 @@ function animate() {
     elRegion.textContent = getRegionName(actor.position.x, actor.position.z);
     const q = QUESTS[Math.min(state.questStep, QUESTS.length - 1)];
     elObjDist.textContent = q.targetPos
-      ? `${Math.round(Math.hypot(actor.position.x - q.targetPos.x, actor.position.z - q.targetPos.z))} m`
-      : 'FREE ROAM';
+      ? `${Math.round(Math.hypot(actor.position.x - q.targetPos.x, actor.position.z - q.targetPos.z))}m`
+      : '∞';
 
     currentInteractTarget = findNearestInteractable();
     if (currentInteractTarget) {

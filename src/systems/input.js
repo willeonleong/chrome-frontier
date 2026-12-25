@@ -32,6 +32,12 @@ export class InputManager {
       guidingWind: false,
       wave: false,
       emote: false,
+      attack: false,
+      parry: false,
+      spin: false,
+      ultimate: false,
+      arakiShift: false,
+      respawnWave: false,
       inventory: false,
       pause: false,
     };
@@ -66,10 +72,16 @@ export class InputManager {
       else if (c === 'KeyC') this.justPressed.dodge = true;
       else if (c === 'KeyZ' || c === 'ControlLeft') this.justPressed.crouch = true;
       else if (c === 'KeyE') this.justPressed.interact = true;
-      else if (c === 'KeyF' || c === 'KeyH') this.justPressed.horseAction = true;
+      else if (c === 'KeyF') this.justPressed.horseAction = true;
       else if (c === 'KeyG') this.justPressed.guidingWind = true;
       else if (c === 'Digit1') this.justPressed.wave = true;
       else if (c === 'KeyV' || c === 'Digit2') this.justPressed.emote = true;
+      else if (c === 'KeyJ') this.justPressed.attack = true;
+      else if (c === 'KeyK') this.justPressed.parry = true;
+      else if (c === 'KeyQ') this.justPressed.spin = true;
+      else if (c === 'KeyR') this.justPressed.ultimate = true;
+      else if (c === 'KeyB') this.justPressed.arakiShift = true;
+      else if (c === 'KeyT') this.justPressed.respawnWave = true;
       else if (c === 'KeyI') this.justPressed.inventory = true;
       else if (c === 'Escape') this.justPressed.pause = true;
     });
@@ -93,7 +105,7 @@ export class InputManager {
     if (kLen > 1) { mx /= kLen; my /= kLen; }
 
     let sprint = !!(this.keys['ShiftLeft'] || this.keys['ShiftRight']);
-    let aim = !!(this.mouseRightDown || this.keys['KeyR']);
+    let aim = false;
     let cdx = 0, cdy = 0;
 
     // 2. Gamepad API (PlayStation DualSense / Standard Gamepad)
