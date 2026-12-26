@@ -84,6 +84,14 @@
     <!-- Impact Callout (Symbol / Manga Beat) -->
     <div id="manga-callout" class="manga-callout" style="display:none;"></div>
 
+    <!-- Compact Steel Ball Run Desert Race Telemetry ([L]) -->
+    <div id="race-hud" class="race-hud" style="display:none;">
+      <span id="race-gate" class="race-chip">GATE 1/8</span>
+      <span id="race-timer" class="race-timer">00:00.00</span>
+      <span id="race-pos" class="race-pos">1ST</span>
+      <span id="race-pb" class="race-pb">PB --:--</span>
+    </div>
+
     <!-- Active Target Bar (HP + Posture only) -->
     <div id="enemy-bar" class="enemy-bar" style="display:none;">
       <div class="enemy-bar-head">
@@ -120,17 +128,14 @@
       </div>
     </div>
 
-    <!-- Interactive Quick Glyph Dock (Hover for Keybinds, Click to Trigger!) -->
+    <!-- Streamlined 6-Action Quick Glyph Dock (Hover for Keybinds, Click to Trigger) -->
     <div class="icon-dock">
       <button class="ico-cap" type="button" data-action="attack" data-tip="Slash [LMB / J]">⚔</button>
-      <button class="ico-cap" type="button" data-action="parry" data-tip="Deflect Parry [RMB / K]">◈</button>
-      <button class="ico-cap" type="button" data-action="spin" data-tip="Golden Spin [Q]">◎</button>
-      <button id="dock-tusk" class="ico-cap" type="button" data-action="ultimate" data-tip="Infinite Rotation [R]">✦</button>
-      <button class="ico-cap" type="button" data-action="focus" data-tip="Horizon Focus [Tab]">⌖</button>
-      <button class="ico-cap" type="button" data-action="pose" data-tip="Spin Pose [V]">★</button>
+      <button id="dock-tusk" class="ico-cap" type="button" data-action="spin" data-tip="Golden Spin / TUSK [Q]">◎</button>
+      <button class="ico-cap" type="button" data-action="focus" data-tip="Focus &amp; Wind [Tab]">⌖</button>
+      <button id="dock-race" class="ico-cap" type="button" data-action="race" data-tip="Desert Sprint [L]">⚑</button>
       <button class="ico-cap" type="button" data-action="duel" data-tip="Duel Trial [T]">⚡</button>
       <button class="ico-cap" type="button" data-action="palette" data-tip="Color Shift [B]">◐</button>
-      <button class="ico-cap" type="button" data-action="score" data-tip="Western Score [N]">♪</button>
     </div>
   </div>
 
@@ -205,26 +210,20 @@
       <div id="pause-controls-view" class="modal-stack" style="display:none;">
         <div class="controls-grid">
           <ul class="controls-list">
-            <li><span>WASD / L-Stick</span> Move / Steer</li>
+            <li><span>WASD / L-Stick</span> Always Run / Gallop</li>
             <li><span>Mouse / R-Stick</span> Camera Orbit</li>
-            <li><span>Shift / R2</span> Sprint · Gallop</li>
-            <li><span>Space / ×</span> Jump</li>
-            <li><span>C / ○</span> Dodge · Spur Dash</li>
-            <li><span>Z / R3</span> Crouch</li>
-            <li><span>E / □</span> Talk · Collect</li>
-            <li><span>F / △</span> Mount · Whistle</li>
-            <li><span>G / L1</span> Guiding Wind</li>
+            <li><span>Space / ×</span> Jump (Low-G on Mars!)</li>
+            <li><span>C / ○</span> Dash · Spur Dash</li>
+            <li><span>F / △</span> Mount · Call Argentum</li>
+            <li><span>E / □</span> Talk to NPCs</li>
           </ul>
           <ul class="controls-list">
             <li><span>LMB / J</span> 3-Hit Combo</li>
             <li><span>RMB / K</span> Deflect Parry</li>
-            <li><span>Q</span> Golden Spin (Ricochet!)</li>
-            <li><span>R</span> Infinite Rotation (65%+)</li>
-            <li><span>Tab</span> Horizon Focus Scan</li>
-            <li><span>T</span> Summon Duel Trial</li>
-            <li><span>V / 1</span> Spin Pose · Wave</li>
-            <li><span>B / M / H</span> Color Shift · Mood · Trip</li>
-            <li><span>N / I / Esc</span> Score · Bag · Pause</li>
+            <li><span>Q</span> Golden Spin · TUSK (65%+)</li>
+            <li><span>Tab</span> Focus Scan + Guiding Wind</li>
+            <li><span>L / T</span> Desert Race · Duel Wave</li>
+            <li><span>B / N / Esc</span> Palette · Score · Pause</li>
           </ul>
         </div>
         <button id="btn-controls-back" class="btn-chrome">BACK</button>

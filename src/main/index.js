@@ -11,6 +11,7 @@ import { createWorldLife } from '../systems/worldLife.js';
 import { createFrontierVfx } from '../systems/frontierVfx.js';
 import { createCombatVfx } from '../systems/combatVfx.js';
 import { CombatDirector } from '../systems/combatDirector.js';
+import { RaceDirector } from '../systems/raceDirector.js';
 import { createDaliInterstellarMoon } from '../systems/daliSky.js';
 import { buildGoldRushAndSpiritWorld, adornSpiritualWarrior } from '../world/goldRushAndSpirit.js';
 import { buildBurningHorseEffigy } from '../world/burningHorseEffigy.js';
@@ -24,16 +25,21 @@ import { PerformanceManager } from '../systems/performance.js';
 import { EventRumble, sampleIntroCamera } from '../motion/nspMotion.js';
 import { getTerrainHeight, getRegionName } from '../world/terrain.js';
 import { buildWorld, loadGeologyAssets } from '../world/buildWorld.js';
+import { StageManager } from '../world/stageManager.js';
 import { createPorchBay, createMullionedWindow, createWesternParapet } from '../world/modularArchitectureKit.js';
 import { createPlayerCharacter, createChromeHorse, createChromeNPC } from '../characters/buildCharacters.js';
 import { applySBRHorseMold } from '../characters/sbrCoutureMold.js';
 import { createMechanicalHound } from '../characters/buildMechanicalHound.js';
+import {
+  createMechStag, createMechBear, createMechScorpion, createMechRaptor,
+  createMechMammoth, createMechSabretooth, createMechRam, createMechEagle, createMechBull,
+} from '../characters/buildFrontierBeasts.js';
 import { QUESTS, NPC_SPECS } from '../data/npcsAndQuests.js';
 import { FrontierAudio } from '../audio/soundscape.js';
 
 const SAVE_KEY = 'chrome_frontier_save_v1';
 const BENCHMARK_MODE = new URLSearchParams(window.location.search).get('benchmark');
-const IS_BENCHMARK = BENCHMARK_MODE === '1' || BENCHMARK_MODE === 'worldlife' || BENCHMARK_MODE === 'curated' || BENCHMARK_MODE === 'approval' || BENCHMARK_MODE === 'pipeline';
+const IS_BENCHMARK = BENCHMARK_MODE === '1' || BENCHMARK_MODE === 'worldlife' || BENCHMARK_MODE === 'curated' || BENCHMARK_MODE === 'approval' || BENCHMARK_MODE === 'pipeline' || BENCHMARK_MODE === 'beasts';
 
 // --- DOM References ---
 const container = document.getElementById('game-container');
@@ -78,6 +84,12 @@ const elVitalSpinFill = document.getElementById('vital-spin-fill');
 const elVitalStaminaFill = document.getElementById('vital-stamina-fill');
 const elSpinReadyTag = document.getElementById('spin-ready-tag');
 const elDockTusk = document.getElementById('dock-tusk');
+const elDockRace = document.getElementById('dock-race');
+const elRaceHud = document.getElementById('race-hud');
+const elRaceGate = document.getElementById('race-gate');
+const elRaceTimer = document.getElementById('race-timer');
+const elRacePos = document.getElementById('race-pos');
+const elRacePb = document.getElementById('race-pb');
 const elPipelineHud = document.getElementById('pipeline-hud');
 const elPipelineCards = document.getElementById('pipeline-cards');
 const elPipelineHdriName = document.getElementById('pipeline-hdri-name');
@@ -119,6 +131,9 @@ let horizonWorld = null;
 let focusScanner = null;
 let microActions = null;
 let sbrHorseMold = null;
+let raceDirector = null;
+let stageManager = null;
+let showcaseBeasts = [];
 let pipeOrbitPaused = false;
 let pipeOrbitAngle = 0;
 let introWindTriggered = false;
@@ -143,7 +158,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x5288c4);
 scene.fog = new THREE.FogExp2(0xd8b888, 0.0024);
 
-const camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.2, 560);
+const camera = new THREE.PerspectiveCamera(54, window.innerWidth / window.innerHeight, 0.2, 1750);
 
 // Aligned to goegap_2k.hdr high-noon sun azimuth/elevation for coherent shadows & reflections
 const sunPos = new THREE.Vector3();
@@ -389,6 +404,7 @@ window.addEventListener('keydown', (e) => {
   } else if (state.mode === 'playing' && e.code === 'Tab' && !e.repeat) {
     e.preventDefault();
     triggerHorizonFocus();
+    handleGuidingWind();
   }
 });
 
@@ -514,6 +530,55 @@ async function initEngine() {
 
   loadingFill.style.width = '55%';
   const mats = createMaterials();
+
+  if (BENCHMARK_MODE === 'beasts') {
+    // 2x5 White-Mold Biomechanical Beast Studio Diorama (matching user reference sheet!)
+    const benchGrp = new THREE.Group();
+    scene.add(benchGrp);
+    scene.background = new THREE.Color(0xd8dae0);
+    scene.fog = null;
+    atmosphere.skyDome.visible = false;
+    if (daliMoon) daliMoon.mesh.visible = false;
+    const studioFloor = new THREE.Mesh(
+      new THREE.PlaneGeometry(40, 26),
+      new THREE.MeshStandardMaterial({ color: 0xe6e7eb, roughness: 0.85, metalness: 0.04 })
+    );
+    studioFloor.rotation.x = -Math.PI * 0.5;
+    studioFloor.receiveShadow = true;
+    benchGrp.add(studioFloor);
+
+    const plinthMat = new THREE.MeshStandardMaterial({ color: 0xd4d6dc, roughness: 0.72, metalness: 0.08 });
+    const specs = [
+      // Back row (elevated shelf): Stag, Scorpion, Mammoth, Ram, Bull
+      { fn: createMechStag,       x: -8.0, z: -2.6, y: 0.8, s: 1.05, ry: 0.45 },
+      { fn: createMechScorpion,   x: -4.0, z: -2.6, y: 0.8, s: 1.05, ry: 0.35 },
+      { fn: createMechMammoth,    x:  0.0, z: -2.6, y: 0.8, s: 0.85, ry: 0.30 },
+      { fn: createMechRam,        x:  4.0, z: -2.6, y: 0.8, s: 1.10, ry: -0.35 },
+      { fn: createMechBull,       x:  8.0, z: -2.6, y: 0.8, s: 1.00, ry: -0.45 },
+      // Front row: Bear, Raptor, Sabretooth, Eagle
+      { fn: createMechBear,       x: -6.0, z:  2.4, y: 0.0, s: 1.00, ry: 0.45 },
+      { fn: createMechRaptor,     x: -2.0, z:  2.4, y: 0.0, s: 1.05, ry: 0.40 },
+      { fn: createMechSabretooth, x:  2.0, z:  2.4, y: 0.0, s: 1.10, ry: -0.35 },
+      { fn: createMechEagle,      x:  6.0, z:  2.4, y: 1.35, s: 0.95, ry: -0.40 },
+    ];
+    for (const sp of specs) {
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.32, 3.0), plinthMat);
+      plinth.position.set(sp.x, sp.y + 0.16, sp.z);
+      plinth.receiveShadow = true;
+      benchGrp.add(plinth);
+      const b = sp.fn(mats, { x: 0, z: 0, scale: sp.s, height: 0, patrolRadius: 0, speed: 0 });
+      b.mesh.position.set(sp.x, sp.y + 0.32, sp.z);
+      b.mesh.rotation.y = sp.ry;
+      benchGrp.add(b.mesh);
+      showcaseBeasts.push(b);
+    }
+
+    loadingFill.style.width = '100%';
+    loadingScreen.classList.remove('active');
+    camera.position.set(0.0, 5.4, 13.8);
+    camera.lookAt(0.0, 1.8, -0.2);
+    return;
+  }
 
   if (BENCHMARK_MODE === 'pipeline') {
     // === ZERO-BUDGET CC0 ASSET PIPELINE PREVIEW (?benchmark=pipeline) ===
@@ -976,6 +1041,26 @@ async function initEngine() {
     onColorShiftPulse: (amt) => { shiftPulse = Math.max(shiftPulse, amt); },
     onCameraShake: (amt, type) => { camRumble.trigger(clock.elapsedTime, amt, type); },
   });
+  raceDirector = new RaceDirector({
+    scene,
+    terrainHeightFn: getTerrainHeight,
+    audio,
+    onCallout: showMangaCallout,
+    onToast: showToast,
+    onBoost: () => {
+      shiftPulse = Math.max(shiftPulse, 0.55);
+      if (combatDirector) combatDirector.spin = Math.min(combatDirector.maxSpin, combatDirector.spin + 20);
+      camRumble.trigger(clock.elapsedTime, 0.45, 'pulse');
+    },
+    onFinish: ({ time, bestTime, isPB, rank }) => {
+      state.relicCount += 2;
+      if (combatDirector) combatDirector.spin = combatDirector.maxSpin;
+      updateQuestHUD();
+      saveProgress(true);
+      showToast(`FINISH (${rank === 1 ? '1ST' : `${rank}ND`}) · ${time.toFixed(2)}s${isPB ? ' // NEW BEST!' : ` · BEST ${bestTime.toFixed(2)}s`} (+2✦)`);
+      if (elDockRace) elDockRace.classList.remove('is-active');
+    },
+  });
   loadingFill.style.width = '82%';
 
   // Load Mixamo Skeletal Chrome Gunslinger & Sculpted Galloping Chrome Horse
@@ -1038,11 +1123,49 @@ async function initEngine() {
   scene.add(bossHound.mesh);
   hounds.push(townHound, hound1, hound2, bossHound);
 
-  if (combatDirector) {
-    combatDirector.registerEnemy(hound1, { name: 'SULPHUR STALKER', maxHp: 115, maxPosture: 90, baseScale: 1.0 });
-    combatDirector.registerEnemy(hound2, { name: 'CANYON INTERCEPTOR', maxHp: 115, maxPosture: 90, baseScale: 1.0 });
-    combatDirector.registerEnemy(bossHound, { name: 'EL DORADO // GOLD BARON', isBoss: true, maxHp: 240, maxPosture: 130, baseScale: 1.38 });
-  }
+    if (combatDirector) {
+      combatDirector.registerEnemy(hound1, { name: 'SULPHUR STALKER', maxHp: 115, maxPosture: 90, baseScale: 1.0 });
+      combatDirector.registerEnemy(hound2, { name: 'CANYON INTERCEPTOR', maxHp: 115, maxPosture: 90, baseScale: 1.0 });
+      combatDirector.registerEnemy(bossHound, { name: 'EL DORADO // GOLD BARON', isBoss: true, maxHp: 240, maxPosture: 130, baseScale: 1.38 });
+    }
+
+    // Multi-Stage Biome Portal Manager (Desert Frontier <-> Chrome Jungle <-> Aztec Sun-Citadel <-> Mars Meridian)
+    stageManager = new StageManager({
+      scene,
+      world,
+      mats,
+      atmosphere,
+      horizonWorld,
+      burningEffigy,
+      goldRushWorld,
+      daliMoon,
+      worldLife,
+      getNpcs: () => npcs,
+      getHounds: () => hounds,
+      onStageChange: (stageDef) => {
+        if (raceDirector && raceDirector.active) raceDirector.stop(false);
+        camYaw = 0;
+        camPitch = 0.08;
+        smoothLookReady = false;
+        velY = 0;
+        shiftPulse = 1.0;
+        audio.playMeridianChord();
+        camRumble.trigger(clock.elapsedTime, 0.75, 'pulse');
+        showMangaCallout(stageDef.name, stageDef.accentHex);
+        showToast(`${stageDef.name} // ${stageDef.subtitle}${stageDef.id === 'mars' ? ' (LOW GRAVITY)' : ''}`);
+      },
+      onRelicCollect: (relic) => {
+        state.relicCount++;
+        state.inventory.push({ id: relic.id, name: relic.name, desc: 'Recovered via Meridian Portal run-through.' });
+        if (combatDirector) combatDirector.spin = Math.min(combatDirector.maxSpin, combatDirector.spin + 22);
+        audio.playChime(880, 0.28);
+        poseFlash = Math.max(poseFlash, 0.45);
+        showMangaCallout('+1 RELIC ✦', stageManager.getActiveStageDef().accentHex);
+        showToast(`COLLECTED ${relic.name.toUpperCase()}`);
+        updateQuestHUD();
+        saveProgress(true);
+      },
+    });
 
   // Re-apply initial lighting mood now that all town practical lamps & interiors exist
   atmosphere.applyMood(initialMood);
@@ -1199,20 +1322,41 @@ function handleHorseAction() {
     return;
   }
   const distToHorse = Math.hypot(player.mesh.position.x - horse.mesh.position.x, player.mesh.position.z - horse.mesh.position.z);
-  if (distToHorse < 4.2) {
-    if (!state.horseUnlocked) { showToast('SEE JEBEDIAH AT STABLES'); return; }
+  state.horseUnlocked = true; // Instant mount/whistle ergonomics (no artificial lockout)
+  if (distToHorse < 4.5) {
     state.isRiding = true; horseCalled = false;
     audio.playChime(440, 0.2);
     showToast('MOUNTED · ARGENTUM');
     updateQuestHUD();
   } else {
-    if (!state.horseUnlocked) {
-      showToast('UNLOCK ARGENTUM AT STABLES');
-      return;
-    }
     horseCalled = true;
     audio.playWhistle();
     showToast('ARGENTUM CALLED');
+  }
+}
+
+function triggerDesertRace() {
+  if (!raceDirector || !world || !player || !horse) return;
+  if (stageManager && stageManager.currentStage !== 'desert') {
+    stageManager.enterStage('desert', state.isRiding ? horse.mesh : player.mesh, player.mesh, horse.mesh, state.isRiding);
+  }
+  const started = raceDirector.toggle(horse.mesh, player.mesh, world.physics, () => {
+    state.horseUnlocked = true;
+    state.isRiding = true;
+    horseCalled = false;
+    isCrouching = false;
+    smoothSpeed = 0;
+    velY = 0;
+    isGrounded = true;
+    updateQuestHUD();
+  });
+  if (elDockRace) elDockRace.classList.toggle('is-active', started);
+  if (started) {
+    camYaw = horse.mesh.rotation.y + Math.PI;
+    camPitch = 0.09;
+    smoothLookReady = false;
+  } else if (elRaceHud) {
+    elRaceHud.style.display = 'none';
   }
 }
 
@@ -1308,22 +1452,11 @@ window.addEventListener('wheel', (e) => {
 function findNearestInteractable() {
   if (!world || !player || !horse) return null;
   const actorPos = state.isRiding ? horse.mesh.position : player.mesh.position;
-  if (Math.hypot(actorPos.x - world.obeliskPos.x, actorPos.z - world.obeliskPos.z) < 9.5 && state.questStep >= 5 && state.questStep < 6) {
+  const inDesert = !stageManager || stageManager.currentStage === 'desert';
+  if (inDesert && Math.hypot(actorPos.x - world.obeliskPos.x, actorPos.z - world.obeliskPos.z) < 9.5 && state.questStep >= 5 && state.questStep < 6) {
     return { type: 'meridian', label: 'Inspect the Silver Meridian Obelisk' };
   }
-  for (const col of world.collectibles) {
-    if (!col.collected && Math.hypot(actorPos.x - col.x, actorPos.z - col.z) < 3.4) {
-      return { type: 'collectible', target: col, label: `Collect ${col.name}` };
-    }
-  }
-  if (world.anomalies) {
-    for (const an of world.anomalies) {
-      if (!an.inspected && Math.hypot(actorPos.x - an.x, actorPos.z - an.z) < 3.8) {
-        return { type: 'anomaly', target: an, label: `Investigate ${an.name}` };
-      }
-    }
-  }
-  if (world.interactiveProps) {
+  if (inDesert && world.interactiveProps) {
     for (const pr of world.interactiveProps) {
       if (Math.hypot(actorPos.x - pr.x, actorPos.z - pr.z) < 3.2) {
         return { type: 'prop', target: pr, label: pr.label };
@@ -1331,16 +1464,15 @@ function findNearestInteractable() {
     }
   }
   if (!state.isRiding) {
-    for (const npc of npcs) {
-      if (Math.hypot(actorPos.x - npc.obj.mesh.position.x, actorPos.z - npc.obj.mesh.position.z) < 4.0) {
-        return { type: 'npc', target: npc, label: `Talk to ${npc.spec.name}` };
+    if (inDesert) {
+      for (const npc of npcs) {
+        if (Math.hypot(actorPos.x - npc.obj.mesh.position.x, actorPos.z - npc.obj.mesh.position.z) < 4.0) {
+          return { type: 'npc', target: npc, label: `Talk to ${npc.spec.name}` };
+        }
       }
     }
-    if (Math.hypot(actorPos.x - horse.mesh.position.x, actorPos.z - horse.mesh.position.z) < 4.0) {
-      return {
-        type: 'mount',
-        label: state.horseUnlocked ? 'Mount Argentum (Chrome Horse)' : 'Argentum (Talk to Jebediah or Gideon to unlock)',
-      };
+    if (Math.hypot(actorPos.x - horse.mesh.position.x, actorPos.z - horse.mesh.position.z) < 4.2) {
+      return { type: 'mount', label: 'Mount Argentum' };
     }
   } else if (smoothSpeed < 1.2) {
     return { type: 'dismount', label: 'Dismount Argentum' };
@@ -1490,13 +1622,16 @@ document.querySelectorAll('.icon-dock .ico-cap[data-action]').forEach((btn) => {
     } else if (act === 'parry' && !state.isRiding && combatDirector && player) {
       combatDirector.triggerParry(player);
     } else if (act === 'spin') {
-      fireGoldenSpin();
-    } else if (act === 'ultimate' && !state.isRiding && combatDirector && player) {
-      combatDirector.triggerInfiniteRotation(player, () => triggerArakiColorShift(true));
+      if (!state.isRiding && combatDirector && combatDirector.spin >= 65) {
+        combatDirector.triggerInfiniteRotation(player, () => triggerArakiColorShift(true));
+      } else {
+        fireGoldenSpin();
+      }
     } else if (act === 'focus') {
       triggerHorizonFocus();
-    } else if (act === 'pose') {
-      triggerJoJoPose(clock.elapsedTime);
+      handleGuidingWind();
+    } else if (act === 'race') {
+      triggerDesertRace();
     } else if (act === 'duel') {
       triggerDuelTrial();
     } else if (act === 'palette') {
@@ -1566,10 +1701,19 @@ function animate() {
   const elapsed = clock.elapsedTime;
 
   if (state.mode === 'benchmark') {
+    if (BENCHMARK_MODE === 'beasts') {
+      for (let i = 0; i < showcaseBeasts.length; i++) showcaseBeasts[i].update(rawDt, elapsed, true);
+      camera.position.set(Math.sin(elapsed * 0.16) * 2.2, 5.2, 13.6);
+      camera.lookAt(0.0, 1.8, -0.2);
+      renderAndRecord(rawDt, elapsed, 0);
+      return;
+    }
+
     if (BENCHMARK_MODE === 'pipeline') {
       if (!pipeOrbitPaused) pipeOrbitAngle += rawDt * 0.18;
       camera.position.set(Math.sin(pipeOrbitAngle) * 8.4, 2.4, Math.cos(pipeOrbitAngle) * 8.4);
       camera.lookAt(0.0, 1.25, -0.2);
+      if (daliMoon) daliMoon.update(elapsed, _tmpZeroOrigin, camera.position);
       renderAndRecord(rawDt, elapsed, 0);
       return;
     }
@@ -1614,9 +1758,14 @@ function animate() {
     //  45..95m: throttled 15Hz animation + shadow casting disabled
     //  > 95m: suspended skeletal skinning + hidden (massive CPU/GPU savings!)
     const pPos = player ? player.mesh.position : null;
+    const inDesertStage = !stageManager || stageManager.currentStage === 'desert';
     const throttleTick = Math.floor(elapsed * 15) !== Math.floor((elapsed - dt) * 15);
     for (let i = 0; i < npcs.length; i++) {
       const npc = npcs[i];
+      if (!inDesertStage) {
+        npc.obj.mesh.visible = false;
+        continue;
+      }
       const nPos = npc.obj.mesh.position;
       const dist = Math.hypot(nPos.x - focusPos.x, nPos.z - focusPos.z);
       const isTalking = state.mode === 'dialogue' && activeDialogue && activeDialogue.npc === npc;
@@ -1673,13 +1822,7 @@ function animate() {
   const beatPulse = ecstasyScore.getBeatPulse();
   if (burningEffigy) burningEffigy.update(dt, elapsed, beatPulse);
   if (sbrHorseMold) sbrHorseMold.update(elapsed, state.isRiding ? smoothSpeed : 0);
-  if (horizonWorld) {
-    const inter0 = player ? player.mesh.position : null;
-    const inter1 = horse ? horse.mesh.position : null;
-    const nearE = combatDirector && player ? combatDirector.getActiveTarget(player.mesh.position) : null;
-    const inter2 = nearE ? nearE.obj.mesh.position : null;
-    horizonWorld.update(dt, elapsed, beatPulse, [inter0, inter1, inter2]);
-  }
+  if (horizonWorld) horizonWorld.update(dt, elapsed, beatPulse);
   if (focusScanner) focusScanner.update(dt, elapsed);
   frontierGradePass.uniforms.uTime.value = elapsed;
   frontierGradePass.uniforms.uPoseFlash.value = poseFlash;
@@ -1762,6 +1905,7 @@ function animate() {
     if (input.consume('guidingWind')) handleGuidingWind();
     if (input.consume('arakiShift')) triggerArakiColorShift(false);
     if (input.consume('respawnWave')) triggerDuelTrial();
+    if (input.consume('race')) triggerDesertRace();
     if (input.consume('attack') && combatDirector) {
       const mNow = atmosphere.getCurrentMood();
       const actorMesh = state.isRiding ? horse.mesh : player.mesh;
@@ -1770,7 +1914,13 @@ function animate() {
     if (input.consume('parry') && !state.isRiding && combatDirector) {
       combatDirector.triggerParry(player);
     }
-    if (input.consume('spin')) fireGoldenSpin();
+    if (input.consume('spin')) {
+      if (!state.isRiding && combatDirector && combatDirector.spin >= 65) {
+        combatDirector.triggerInfiniteRotation(player, () => triggerArakiColorShift(true));
+      } else {
+        fireGoldenSpin();
+      }
+    }
     if (input.consume('ultimate') && !state.isRiding && combatDirector) {
       combatDirector.triggerInfiniteRotation(player, () => triggerArakiColorShift(true));
     }
@@ -1815,10 +1965,11 @@ function animate() {
 
     const inputMag = Math.min(1, _tmpMoveDir.length());
     const hasInput = inputMag > 0.05;
-    const isSprinting = input.sprint && !isCrouching && !isAiming;
+    const raceBoostAdd = (raceDirector && raceDirector.active && raceDirector.boostTimer > 0) ? 8.5 : 0;
+    // Always-Run Ergonomics: WASD immediately runs briskly on foot & gallops smoothly on horseback (no Shift toggle!)
     const maxSpeed = state.isRiding
-      ? (isSprinting ? 23.0 : 12.5 * inputMag)
-      : (isCrouching ? 3.1 * inputMag : isAiming ? 3.8 * inputMag : (isSprinting ? 11.2 : 6.2 * inputMag));
+      ? (22.5 * inputMag + raceBoostAdd)
+      : (isCrouching ? 3.4 * inputMag : isAiming ? 4.2 * inputMag : 10.6 * inputMag);
     const actor = state.isRiding ? horse.mesh : player.mesh;
 
     // Frontier Ghoststep Dodge (on foot) & Mounted Spur Dash ([C] / Circle)
@@ -1885,10 +2036,19 @@ function animate() {
     const actorRadius = state.isRiding ? 1.05 : 0.62;
     const stepUpH = state.isRiding ? 0.75 : 0.65;
     world.physics.resolveHorizontal(actor.position, actorRadius, actor.position.y, stepUpH);
+    if ((!stageManager || stageManager.currentStage === 'desert') && horizonWorld && horizonWorld.resolveCollision) {
+      horizonWorld.resolveCollision(actor.position, actorRadius);
+    }
 
+    const stageDefNow = stageManager ? stageManager.getActiveStageDef() : { gravity: 22.0, jumpImpulse: 8.4, horseJump: 9.8 };
     const groundY = world.physics.getSupportHeight(actor.position.x, actor.position.z, actor.position.y, stepUpH);
-    if (input.consume('jump') && isGrounded) { isCrouching = false; velY = state.isRiding ? 9.5 : 8.2; isGrounded = false; fallPeakY = actor.position.y; }
-    velY -= 22.0 * dt;
+    if (input.consume('jump') && isGrounded) {
+      isCrouching = false;
+      velY = state.isRiding ? stageDefNow.horseJump : stageDefNow.jumpImpulse;
+      isGrounded = false;
+      fallPeakY = actor.position.y;
+    }
+    velY -= stageDefNow.gravity * dt;
     actor.position.y += velY * dt;
     if (!isGrounded && actor.position.y > fallPeakY) fallPeakY = actor.position.y;
     if (actor.position.y <= groundY) {
@@ -1938,11 +2098,11 @@ function animate() {
       player.setSpinCharge(combatDirector.spin / combatDirector.maxSpin);
     }
     if (state.isRiding) {
+      horse.updateAnimation(dt, smoothSpeed, true, 0);
+      const rm = horse.getRiderMotion ? horse.getRiderMotion() : { yOff: 0, pitch: 0, roll: 0 };
       player.mesh.position.copy(horse.mesh.position);
-      const strideBob = smoothSpeed > 0.6 ? Math.sin(elapsed * (6.2 + smoothSpeed * 0.25)) * Math.min(0.08, smoothSpeed * 0.004) : 0;
-      player.mesh.position.y += horse.seatOffset.y + strideBob;
+      player.mesh.position.y += horse.seatOffset.y + rm.yOff;
       player.mesh.rotation.y = horse.mesh.rotation.y;
-      horse.updateAnimation(dt, smoothSpeed);
       player.updateAnimation(dt, smoothSpeed, true, true, turnRate, isDodging, windStr, false, false, beatPulse);
     } else {
       horse.updateAnimation(dt, horseAutoSpeed);
@@ -1990,7 +2150,7 @@ function animate() {
         }
       }
 
-      const activeEnemy = combatDirector.getActiveTarget(actor.position);
+      const activeEnemy = (raceDirector && raceDirector.active) ? null : combatDirector.getActiveTarget(actor.position);
       if (elEnemyBar) {
         if (activeEnemy) {
           elEnemyBar.style.display = 'block';
@@ -2002,6 +2162,48 @@ function animate() {
           elEnemyBar.style.display = 'none';
         }
       }
+    }
+
+    // Automatic Run-Through Collection for Desert Collectibles & Anomalies (zero stop-and-press-E!)
+    if (!stageManager || stageManager.currentStage === 'desert') {
+      for (const col of world.collectibles) {
+        if (!col.collected && Math.hypot(actor.position.x - col.x, actor.position.z - col.z) < 2.8) {
+          col.collected = true; col.mesh.visible = false;
+          state.collectedIds.push(col.id);
+          state.inventory.push({ id: col.id, name: col.name, desc: col.desc });
+          if (combatDirector) combatDirector.spin = Math.min(combatDirector.maxSpin, combatDirector.spin + 20);
+          audio.playChime(784, 0.32);
+          poseFlash = Math.max(poseFlash, 0.45);
+          if (col.isQuestItem && state.questStep <= 2) {
+            state.questStep = 3;
+            showMangaCallout('GEAR RECOVERED!', '#28e6ff');
+            showToast('RECOVERED: MERIDIAN CHRONOMETER GEAR');
+          } else {
+            state.relicCount++;
+            showMangaCallout('+1 SHARD ✦', '#d9ff4d');
+            showToast(`COLLECTED ${col.name.toUpperCase()}`);
+          }
+          updateQuestHUD(); saveProgress(true);
+        }
+      }
+      if (world.anomalies) {
+        for (const an of world.anomalies) {
+          if (!an.inspected && Math.hypot(actor.position.x - an.x, actor.position.z - an.z) < 2.8) {
+            an.inspected = true;
+            state.inventory.push({ id: an.id, name: `Field Clue: ${an.name}`, desc: an.clue });
+            audio.playMeridianChord();
+            camRumble.trigger(elapsed, 0.5, 'pulse');
+            showMangaCallout('CLUE FOUND!', '#28e6ff');
+            showToast(an.clue);
+            saveProgress(true);
+          }
+        }
+      }
+    }
+
+    // Update Multi-Stage Portals & Stage Relics (run straight through portals to warp biomes!)
+    if (stageManager) {
+      stageManager.update(dt, elapsed, actor, player.mesh, horse.mesh, state.isRiding);
     }
 
     // Landmark discovery check + NSP Meridian Pulse camera rumble!
@@ -2077,15 +2279,45 @@ function animate() {
       if (Math.abs(totalRoll) > 0.0005) camera.rotateZ(totalRoll);
     }
 
-    elRegion.textContent = getRegionName(actor.position.x, actor.position.z);
+    // Update Meridian Desert Sprint race checkpoints & HUD
+    if (raceDirector) {
+      raceDirector.update(dt, elapsed, actor.position);
+      if (elRaceHud) {
+        if (raceDirector.active) {
+          const rs = raceDirector.getHudState();
+          elRaceHud.style.display = 'flex';
+          if (elRaceGate) elRaceGate.textContent = `GATE ${rs.gateIndex}/${rs.gateCount}`;
+          if (elRaceTimer) {
+            elRaceTimer.textContent = rs.phase === 'COUNTDOWN'
+              ? `START ${rs.countdown.toFixed(1)}`
+              : `${rs.time.toFixed(2)}s`;
+          }
+          if (elRacePos) {
+            elRacePos.textContent = rs.boostActive ? 'BOOST!' : (rs.rank === 1 ? '1ST' : rs.rank === 2 ? '2ND' : '3RD');
+          }
+          if (elRacePb) {
+            elRacePb.textContent = rs.bestTime > 0 ? `PB ${rs.bestTime.toFixed(2)}s` : 'PB --';
+          }
+        } else {
+          elRaceHud.style.display = 'none';
+          if (elDockRace) elDockRace.classList.remove('is-active');
+        }
+      }
+    }
+
+    elRegion.textContent = (stageManager && stageManager.currentStage !== 'desert')
+      ? stageManager.getActiveStageDef().name
+      : getRegionName(actor.position.x, actor.position.z);
     const q = QUESTS[Math.min(state.questStep, QUESTS.length - 1)];
-    if (q.targetPos) {
-      const tdx = q.targetPos.x - actor.position.x;
-      const tdz = q.targetPos.z - actor.position.z;
+    const activeRacePos = raceDirector ? raceDirector.getActiveGatePos() : null;
+    const navTarget = activeRacePos || q.targetPos;
+    if (navTarget) {
+      const tdx = navTarget.x - actor.position.x;
+      const tdz = navTarget.z - actor.position.z;
       const tDist = Math.hypot(tdx, tdz);
       elObjDist.textContent = `${Math.round(tDist)}m`;
       if (world.beacon) {
-        if (tDist <= 9.0) world.beacon.visible = false;
+        if (activeRacePos || tDist <= 9.0) world.beacon.visible = false;
         else if (tDist >= 11.0) world.beacon.visible = true;
       }
       if (elCompassArrow) {

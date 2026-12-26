@@ -4,6 +4,33 @@ function damp(cur, target, lambda, dt) {
   return THREE.MathUtils.lerp(cur, target, 1 - Math.exp(-lambda * dt));
 }
 
+// Reusable temporaries for zero-allocation model-space quaternion bone layering
+const _axX = new THREE.Vector3(1, 0, 0);
+const _axY = new THREE.Vector3(0, 1, 0);
+const _axZ = new THREE.Vector3(0, 0, 1);
+const _qParent = new THREE.Quaternion();
+const _qRoot = new THREE.Quaternion();
+const _qInv = new THREE.Quaternion();
+const _qDelta = new THREE.Quaternion();
+const _vAxis = new THREE.Vector3();
+
+/**
+ * Rotates a skeletal bone around a character-model-space axis (+X Left, +Y Up, +Z Forward)
+ * so left/right mirrored Mixamo bones behave identically with zero Euler gimbal flips!
+ */
+function rotateBoneModelAxis(bone, modelRoot, axisVec, angleRad) {
+  if (!bone || !bone.parent || Math.abs(angleRad) < 1e-4) return;
+  bone.parent.updateWorldMatrix(true, false);
+  modelRoot.updateWorldMatrix(true, false);
+  bone.parent.getWorldQuaternion(_qParent);
+  modelRoot.getWorldQuaternion(_qRoot);
+  _qInv.copy(_qParent).invert().multiply(_qRoot);
+  _vAxis.copy(axisVec).applyQuaternion(_qInv);
+  _qDelta.setFromAxisAngle(_vAxis, angleRad);
+  bone.quaternion.premultiply(_qDelta);
+  bone.updateMatrixWorld(true);
+}
+
 /**
  * Reusable State-Driven Character Action Engine (shared by Protagonist Silas & all 8 NPCs).
  *
@@ -25,8 +52,10 @@ export class CharacterActionController {
 
     this.state = 'IDLE';
     this.upperAction = 'NONE';
+    this.lastUpperAction = 'NONE';
     this.upperTimer = 0;
     this.upperDuration = 0.4;
+    this.upperWeight = 0;
     this.stumbleTimer = 0;
     this.activeClipName = '';
     this.activeAction = null;
@@ -45,6 +74,8 @@ export class CharacterActionController {
       upLegR:    model.getObjectByName('mixamorigRightUpLeg'),
       lowLegL:   model.getObjectByName('mixamorigLeftLeg'),
       lowLegR:   model.getObjectByName('mixamorigRightLeg'),
+      footL:     model.getObjectByName('mixamorigLeftFoot'),
+      footR:     model.getObjectByName('mixamorigRightFoot'),
     };
 
     // Mount sculpted Chrome Frontier Revolver to RightHand (visible when aiming or drawing!)
@@ -69,11 +100,36 @@ export class CharacterActionController {
       this.revolver = gun;
     }
 
+    // Auto-detect rig facing axis (Soldier.glb faces -Z while Xbot.glb faces +Z)
+    this.fwdSign = this.actions.tpose ? -1 : 1;
+    // Character-centric basis: axLeft (+Left), axUp (+Up), axFwd (+Forward)
+    this.axLeft = new THREE.Vector3(this.fwdSign, 0, 0);
+    this.axUp   = new THREE.Vector3(0, 1, 0);
+    this.axFwd  = new THREE.Vector3(0, 0, this.fwdSign);
+
+    // Snapshot clean symmetrical TPose / bind quaternions so RIDING never accumulates frame-over-frame!
+    this.restQuats = {};
+    if (this.actions.tpose) {
+      this.actions.tpose.reset().play();
+      this.mixer.setTime(0);
+      for (const [k, bone] of Object.entries(this.bones)) {
+        if (bone) this.restQuats[k] = bone.quaternion.clone();
+      }
+      this.actions.tpose.stop();
+    } else {
+      for (const [k, bone] of Object.entries(this.bones)) {
+        if (bone) this.restQuats[k] = bone.quaternion.clone();
+      }
+    }
+
     // Start in idle
     this._fadeTo('idle', 0.05);
     this.aimWeight = 0;
     this.crouchWeight = 0;
+    this.rideWeight = 0;
+    this.smoothLookYaw = 0;
     this.smoothBank = 0;
+    this.phaseOffset = Math.random() * 6.28;
     this.baseHipsY = this.bones.hips ? this.bones.hips.position.y : 96;
   }
 
@@ -90,6 +146,7 @@ export class CharacterActionController {
   triggerUpperAction(actionName, duration = 1.4) {
     if (this.state === 'STUMBLE_RECOVER') return;
     this.upperAction = actionName;
+    this.lastUpperAction = actionName;
     this.upperDuration = Math.max(0.1, duration);
     this.upperTimer = duration;
   }
@@ -169,8 +226,9 @@ export class CharacterActionController {
         this.mixer.update(dt * 0.6);
         break;
       case 'RIDING':
-        this._fadeTo('idle', 0.22);
-        this.mixer.update(dt * 0.65);
+        // Use symmetrical TPose (when available on Soldier.glb) at full mixer dt so fade completes in 0.16s!
+        this._fadeTo(this.actions.tpose ? 'tpose' : 'idle', 0.16);
+        this.mixer.update(dt);
         break;
       default:
         this._fadeTo('idle', 0.22);
@@ -178,41 +236,111 @@ export class CharacterActionController {
         break;
     }
 
-    // 3. Lower-body crouch / stumble / riding posture layering (applied AFTER mixer.update!)
+    // 3. Lower-body crouch / stumble / riding posture layering (model-space quaternions — zero gimbal flips!)
     const targetCrouch = (this.state === 'CROUCH_IDLE' || this.state === 'CROUCH_WALK')
       ? 1.0
-      : (this.state === 'STUMBLE_RECOVER' ? 1.25 : 0.0);
+      : (this.state === 'STUMBLE_RECOVER' ? 1.15 : 0.0);
     this.crouchWeight = damp(this.crouchWeight, targetCrouch, 11, dt);
+    this.rideWeight = damp(this.rideWeight, this.state === 'RIDING' ? 1.0 : 0.0, 10, dt);
 
-    if (this.bones.hips && this.crouchWeight > 0.01) {
-      this.bones.hips.position.y = this.baseHipsY - this.crouchWeight * 24;
+    // Sync world matrices once after mixer.update so model-space axis conversions are exact
+    this.model.updateMatrixWorld(true);
+    const axL = this.axLeft;
+    const axU = this.axUp;
+    const axF = this.axFwd;
+
+    if (this.crouchWeight > 0.01) {
+      const cw = this.crouchWeight;
+      if (this.bones.hips) this.bones.hips.position.y = this.baseHipsY - cw * 22;
+      // Verified crouch: thighs forward (-axL), knees bent back (+axL), torso pitched forward (+axL)
+      rotateBoneModelAxis(this.bones.upLegL, this.model, axL, -0.78 * cw);
+      rotateBoneModelAxis(this.bones.upLegR, this.model, axL, -0.78 * cw);
+      rotateBoneModelAxis(this.bones.lowLegL, this.model, axL, 1.42 * cw);
+      rotateBoneModelAxis(this.bones.lowLegR, this.model, axL, 1.42 * cw);
+      rotateBoneModelAxis(this.bones.spine, this.model, axL, 0.24 * cw);
     }
-    if (this.bones.spine && this.crouchWeight > 0.01) {
-      this.bones.spine.rotation.x += this.crouchWeight * 0.32;
+
+    if (this.rideWeight > 0.01) {
+      const rw = this.rideWeight;
+      const gallopFreq = speed > 14 ? 12.5 : speed > 7 ? 8.8 : 3.6;
+      const gallopBob = speed > 0.5 ? Math.sin(t * gallopFreq) : 0;
+      const sway = speed > 0.5 ? Math.cos(t * gallopFreq * 0.5) * 0.03 : 0;
+      const isTPoseBase = !!this.actions.tpose;
+
+      // Always reset posed bones cleanly to symmetrical rest/TPose before applying riding pose (zero frame accumulation!)
+      if (isTPoseBase && this.state === 'RIDING') {
+        for (const [k, q] of Object.entries(this.restQuats)) {
+          if (this.bones[k]) this.bones[k].quaternion.copy(q);
+        }
+        this.model.updateMatrixWorld(true);
+      }
+
+      // Seated pelvis flush on Western saddle
+      if (this.bones.hips) {
+        this.bones.hips.position.y = this.baseHipsY - rw * (10 - gallopBob * Math.min(2.5, speed * 0.12));
+      }
+      // Symmetrical equestrian straddle: thighs forward (-axL) & splayed cleanly outside saddle (+axF L / -axF R)
+      rotateBoneModelAxis(this.bones.upLegL, this.model, axL, -0.92 * rw);
+      rotateBoneModelAxis(this.bones.upLegL, this.model, axF,  0.42 * rw);
+      rotateBoneModelAxis(this.bones.upLegR, this.model, axL, -0.92 * rw);
+      rotateBoneModelAxis(this.bones.upLegR, this.model, axF, -0.42 * rw);
+      // Knees bent backward (+axL) so boots sit squarely inside the brass stirrups
+      rotateBoneModelAxis(this.bones.lowLegL, this.model, axL, 1.32 * rw);
+      rotateBoneModelAxis(this.bones.lowLegR, this.model, axL, 1.32 * rw);
+
+      // Athletic forward lean scaling with gallop speed
+      const leanPitch = Math.min(0.30, 0.12 + speed * 0.011) - gallopBob * Math.min(0.05, speed * 0.0025);
+      rotateBoneModelAxis(this.bones.spine, this.model, axL, leanPitch * rw);
+      rotateBoneModelAxis(this.bones.spine, this.model, axF, sway * rw);
+
+      // BOTH arms reach symmetrically forward gripping reins with natural bent elbows!
+      const rBusy = Math.max(this.aimWeight, this.upperWeight);
+      if (isTPoseBase) {
+        // From horizontal T-pose: drop arms down to sides (-axF L / +axF R), reach forward (-axL), bend elbows forward!
+        rotateBoneModelAxis(this.bones.armL, this.model, axF, -1.16 * rw);
+        rotateBoneModelAxis(this.bones.armL, this.model, axL, (-0.72 + gallopBob * 0.04) * rw);
+        rotateBoneModelAxis(this.bones.armL, this.model, axU, -0.22 * rw);
+        rotateBoneModelAxis(this.bones.foreArmL, this.model, axL, -0.68 * rw);
+        if (rBusy < 0.85) {
+          const rWeight = rw * (1 - rBusy);
+          rotateBoneModelAxis(this.bones.armR, this.model, axF,  1.16 * rWeight);
+          rotateBoneModelAxis(this.bones.armR, this.model, axL, (-0.72 + gallopBob * 0.04) * rWeight);
+          rotateBoneModelAxis(this.bones.armR, this.model, axU,  0.22 * rWeight);
+          rotateBoneModelAxis(this.bones.foreArmR, this.model, axL, -0.68 * rWeight);
+        }
+      } else {
+        rotateBoneModelAxis(this.bones.armL, this.model, axL, (-0.64 + gallopBob * 0.04) * rw);
+        rotateBoneModelAxis(this.bones.armL, this.model, axF, -0.18 * rw);
+        rotateBoneModelAxis(this.bones.foreArmL, this.model, axL, -0.78 * rw);
+        if (rBusy < 0.85) {
+          const rWeight = rw * (1 - rBusy);
+          rotateBoneModelAxis(this.bones.armR, this.model, axL, (-0.64 + gallopBob * 0.04) * rWeight);
+          rotateBoneModelAxis(this.bones.armR, this.model, axF,  0.18 * rWeight);
+          rotateBoneModelAxis(this.bones.foreArmR, this.model, axL, -0.78 * rWeight);
+        }
+      }
     }
-    if (this.state === 'RIDING') {
-      // Deep poised cowboy seat straddling the Western saddle cleanly into stirrups!
-      if (this.bones.upLegL) { this.bones.upLegL.rotation.x += 0.52; this.bones.upLegL.rotation.z += 0.42; }
-      if (this.bones.upLegR) { this.bones.upLegR.rotation.x += 0.52; this.bones.upLegR.rotation.z -= 0.42; }
-      if (this.bones.lowLegL) this.bones.lowLegL.rotation.x -= 0.58;
-      if (this.bones.lowLegR) this.bones.lowLegR.rotation.x -= 0.58;
-      // Confident reins grip + athletic forward lean scaling smoothly with gallop speed
-      if (this.bones.spine) this.bones.spine.rotation.x += Math.min(0.28, 0.06 + speed * 0.012);
-      if (this.bones.armL) this.bones.armL.rotation.x += 0.36;
-      if (this.bones.armR) this.bones.armR.rotation.x += 0.36;
+
+    // Subtle biological breathing & torso weight shift when idling
+    if (this.state === 'IDLE' && this.bones.spine) {
+      rotateBoneModelAxis(this.bones.spine, this.model, axL, Math.sin(t * 1.85 + this.phaseOffset) * 0.022);
+      rotateBoneModelAxis(this.bones.spine, this.model, axF, Math.cos(t * 0.92 + this.phaseOffset) * 0.015);
     }
 
     // Lean & bank into turns/dodge
     this.smoothBank = damp(this.smoothBank, THREE.MathUtils.clamp(-turnRate * 0.09, -0.18, 0.18), 9, dt);
     this.model.rotation.z = this.smoothBank;
-    const targetLean = this.state === 'DODGE' ? 0.36 : (this.state === 'RIDING' && speed > 10 ? 0.20 : 0);
-    this.model.rotation.x = damp(this.model.rotation.x, targetLean, 11, dt);
+    const targetLean = this.state === 'DODGE' ? 0.34 : (this.state === 'RIDING' && speed > 12 ? 0.14 : 0);
+    this.model.rotation.x = damp(this.model.rotation.x, targetLean * this.fwdSign, 11, dt);
 
-    // 4. Layered Upper-Body Actions (Draw/Aim Gun, 3-Hit Combo, Parry, Wave, Interact, Theatrical Pose)
+    // 4. Smoothly Blended Upper-Body Actions (Model-space quaternions — natural human joint limits!)
     if (this.upperTimer > 0) {
       this.upperTimer -= dt;
       if (this.upperTimer <= 0) this.upperAction = 'NONE';
     }
+    const wantUpper = this.upperAction !== 'NONE' && this.upperAction !== 'DRAW_AIM';
+    this.upperWeight = damp(this.upperWeight, wantUpper ? 1.0 : 0.0, wantUpper ? 16 : 10, dt);
+
     const effectiveAim = (isAiming || this.upperAction === 'DRAW_AIM')
       && this.state !== 'DODGE' && this.state !== 'STUMBLE_RECOVER';
     this.aimWeight = damp(this.aimWeight, effectiveAim ? 1.0 : 0.0, 18, dt);
@@ -222,53 +350,70 @@ export class CharacterActionController {
     }
 
     const uFrac = 1.0 - Math.max(0, this.upperTimer / Math.max(0.05, this.upperDuration));
+    const activeUpper = this.upperAction !== 'NONE' ? this.upperAction : this.lastUpperAction;
+    const uw = this.upperWeight;
 
     if (this.aimWeight > 0.05 && this.bones.armR) {
-      // Gunslinger Draw & Aim layering on Right Arm + slight torso twist!
-      this.bones.armR.rotation.x = THREE.MathUtils.lerp(this.bones.armR.rotation.x, -1.42, this.aimWeight);
-      this.bones.armR.rotation.y = THREE.MathUtils.lerp(this.bones.armR.rotation.y,  0.18, this.aimWeight);
-      if (this.bones.foreArmR) this.bones.foreArmR.rotation.x = THREE.MathUtils.lerp(this.bones.foreArmR.rotation.x, -0.12, this.aimWeight);
-      if (this.bones.spine) this.bones.spine.rotation.y += 0.24 * this.aimWeight;
-    } else if (this.upperAction === 'SLASH_1' && this.bones.armR) {
-      const swing = Math.sin(Math.min(1, uFrac * 1.4) * Math.PI);
-      this.bones.armR.rotation.set(-1.35 + swing * 0.55, -0.6 + swing * 1.45, -0.35);
-      if (this.bones.foreArmR) this.bones.foreArmR.rotation.x = -0.35;
-      if (this.bones.spine) this.bones.spine.rotation.y += -0.32 + swing * 0.72;
-    } else if (this.upperAction === 'SLASH_2' && this.bones.armL) {
-      const swing = Math.sin(Math.min(1, uFrac * 1.4) * Math.PI);
-      this.bones.armL.rotation.set(-1.25 + swing * 0.45, 0.75 - swing * 1.5, 0.35);
-      if (this.bones.foreArmL) this.bones.foreArmL.rotation.x = -0.35;
-      if (this.bones.spine) this.bones.spine.rotation.y += 0.35 - swing * 0.75;
-    } else if (this.upperAction === 'SLASH_3' && this.bones.armR && this.bones.armL) {
-      const swing = Math.sin(Math.min(1, uFrac * 1.3) * Math.PI);
-      this.bones.armR.rotation.set(-1.65 + swing * 1.15, 0.25, -0.55);
-      this.bones.armL.rotation.set(-1.10, -0.35, 0.65);
-      if (this.bones.spine) { this.bones.spine.rotation.x += 0.24 * swing; this.bones.spine.rotation.y += 0.45 * swing; }
-    } else if (this.upperAction === 'PARRY' && this.bones.armR && this.bones.armL) {
-      this.bones.armR.rotation.set(-1.35, 0.65, 0.25);
-      if (this.bones.foreArmR) this.bones.foreArmR.rotation.set(-0.95, 0, 0.4);
-      this.bones.armL.rotation.set(-0.95, -0.45, 0.35);
-      if (this.bones.spine) this.bones.spine.rotation.y -= 0.28;
-    } else if (this.upperAction === 'WAVE' && this.bones.armR) {
-      // Friendly Frontier Wave / Hat-Tip Gesture
-      const w = Math.sin(t * 9.5) * 0.35;
-      this.bones.armR.rotation.set(-2.2, 0.15, -0.45 + w);
-      if (this.bones.foreArmR) this.bones.foreArmR.rotation.set(-0.35, 0, w * 0.8);
-    } else if (this.upperAction === 'INTERACT' && this.bones.armR) {
-      // Reaching / Inspecting Object Gesture
-      this.bones.armR.rotation.set(-1.15, 0.2, -0.15);
-      if (this.bones.spine) this.bones.spine.rotation.x += 0.22;
-    } else if (this.upperAction === 'EMOTE_POSE' && this.bones.armR && this.bones.armL) {
-      // Theatrical Steel-Ball-Run-Inspired Frontier Pose (hand on hat brim + poised hip!)
-      this.bones.armR.rotation.set(-2.35, 0.45, -0.25);
-      if (this.bones.foreArmR) this.bones.foreArmR.rotation.set(-1.1, 0, 0);
-      this.bones.armL.rotation.set(-0.25, 0, 0.65);
-      if (this.bones.spine) this.bones.spine.rotation.y += 0.35;
+      // Crisp Gunslinger Draw & Aim: right arm level forward (-1.45 axL), slight torso twist
+      rotateBoneModelAxis(this.bones.armR, this.model, axL, -1.45 * this.aimWeight);
+      rotateBoneModelAxis(this.bones.foreArmR, this.model, axL, -0.14 * this.aimWeight);
+      rotateBoneModelAxis(this.bones.spine, this.model, axU, 0.22 * this.aimWeight);
+    } else if (uw > 0.02) {
+      if (activeUpper === 'SLASH_1' && this.bones.armR) {
+        const swing = Math.sin(Math.min(1, uFrac * 1.4) * Math.PI);
+        rotateBoneModelAxis(this.bones.armR, this.model, axL, (-1.15 - swing * 0.45) * uw);
+        rotateBoneModelAxis(this.bones.armR, this.model, axU, (-0.55 + swing * 1.25) * uw);
+        rotateBoneModelAxis(this.bones.foreArmR, this.model, axL, -0.45 * uw);
+        rotateBoneModelAxis(this.bones.spine, this.model, axU, (-0.28 + swing * 0.62) * uw);
+      } else if (activeUpper === 'SLASH_2' && this.bones.armL) {
+        const swing = Math.sin(Math.min(1, uFrac * 1.4) * Math.PI);
+        rotateBoneModelAxis(this.bones.armL, this.model, axL, (-1.10 - swing * 0.45) * uw);
+        rotateBoneModelAxis(this.bones.armL, this.model, axU, (0.55 - swing * 1.25) * uw);
+        rotateBoneModelAxis(this.bones.foreArmL, this.model, axL, -0.45 * uw);
+        rotateBoneModelAxis(this.bones.spine, this.model, axU, (0.28 - swing * 0.62) * uw);
+      } else if (activeUpper === 'SLASH_3' && this.bones.armR && this.bones.armL) {
+        const swing = Math.sin(Math.min(1, uFrac * 1.3) * Math.PI);
+        rotateBoneModelAxis(this.bones.armR, this.model, axL, (-1.55 + swing * 0.95) * uw);
+        rotateBoneModelAxis(this.bones.armL, this.model, axL, -0.95 * uw);
+        rotateBoneModelAxis(this.bones.spine, this.model, axL, 0.22 * swing * uw);
+        rotateBoneModelAxis(this.bones.spine, this.model, axU, 0.38 * swing * uw);
+      } else if (activeUpper === 'PARRY' && this.bones.armR && this.bones.armL) {
+        rotateBoneModelAxis(this.bones.armR, this.model, axL, -1.15 * uw);
+        rotateBoneModelAxis(this.bones.armR, this.model, axF, 0.35 * uw);
+        rotateBoneModelAxis(this.bones.foreArmR, this.model, axL, -0.85 * uw);
+        rotateBoneModelAxis(this.bones.armL, this.model, axL, -0.85 * uw);
+        rotateBoneModelAxis(this.bones.foreArmL, this.model, axL, -0.65 * uw);
+        rotateBoneModelAxis(this.bones.spine, this.model, axU, -0.24 * uw);
+      } else if (activeUpper === 'WAVE' && this.bones.armR) {
+        // Natural Frontier Hat-Tip / Greeting Wave (forward & up in front of shoulder, bent elbow, gentle sway!)
+        const sway = Math.sin(t * 7.2) * 0.16;
+        rotateBoneModelAxis(this.bones.armR, this.model, axL, -1.85 * uw);
+        rotateBoneModelAxis(this.bones.armR, this.model, axF, -0.28 * uw);
+        rotateBoneModelAxis(this.bones.foreArmR, this.model, axL, -0.65 * uw);
+        rotateBoneModelAxis(this.bones.foreArmR, this.model, axF, (0.48 + sway) * uw);
+      } else if (activeUpper === 'INTERACT' && this.bones.armR) {
+        // Controlled Work / Reach Gesture forward
+        const work = Math.sin(t * 4.5) * 0.12;
+        rotateBoneModelAxis(this.bones.armR, this.model, axL, (-0.92 + work) * uw);
+        rotateBoneModelAxis(this.bones.foreArmR, this.model, axL, -0.62 * uw);
+        rotateBoneModelAxis(this.bones.spine, this.model, axL, 0.14 * uw);
+      } else if (activeUpper === 'EMOTE_POSE' && this.bones.armR && this.bones.armL) {
+        // Poised Steel-Ball-Run Frontier Stance (right hand raised near hat brim, left hand braced on hip)
+        rotateBoneModelAxis(this.bones.armR, this.model, axL, -1.75 * uw);
+        rotateBoneModelAxis(this.bones.armR, this.model, axF, -0.22 * uw);
+        rotateBoneModelAxis(this.bones.foreArmR, this.model, axL, -1.15 * uw);
+        rotateBoneModelAxis(this.bones.armL, this.model, axF, 0.42 * uw);
+        rotateBoneModelAxis(this.bones.foreArmL, this.model, axF, -0.75 * uw);
+        rotateBoneModelAxis(this.bones.spine, this.model, axU, 0.28 * uw);
+      }
     }
 
-    // 5. Head look-at tracking (applied LAST so AnimationMixer never overwrites it!)
-    if (this.bones.head && Math.abs(lookYaw) > 0.001) {
-      this.bones.head.rotation.y = THREE.MathUtils.clamp(lookYaw, -0.68, 0.68);
+    // 5. Damped biomechanical head + upper-spine look-at tracking
+    const targetLook = THREE.MathUtils.clamp(lookYaw, -0.75, 0.75);
+    this.smoothLookYaw = damp(this.smoothLookYaw, targetLook, 8.5, dt);
+    if (Math.abs(this.smoothLookYaw) > 0.002) {
+      rotateBoneModelAxis(this.bones.spine, this.model, axU, this.smoothLookYaw * 0.26);
+      rotateBoneModelAxis(this.bones.head, this.model, axU, this.smoothLookYaw * 0.74);
     }
   }
 }

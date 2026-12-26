@@ -330,7 +330,7 @@ export class AtmosphereSystem {
       uTime:         { value: 0.0 },
     };
 
-    const skyGeo = new THREE.SphereGeometry(480, 32, 20);
+    const skyGeo = new THREE.SphereGeometry(1350, 32, 20);
     const skyMat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,

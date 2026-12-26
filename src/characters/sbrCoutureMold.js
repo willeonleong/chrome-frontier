@@ -63,7 +63,8 @@ function createCheckerRibbonTexture() {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
-  tex.repeat.set(3, 1);
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1, 6);
   return tex;
 }
 
@@ -240,13 +241,20 @@ export function applySBRHorseMold(horseMesh, mats) {
     padGroup.add(strap);
   }
 
-  // Sweeping Checkerboard Steel Ball Run Finish Ribbon trailing in the wind!
-  const ribGeo = new THREE.PlaneGeometry(0.32, 1.85, 3, 18);
-  ribGeo.translate(0, -0.925, 0);
+  // Sleek Tapered Checkerboard Steel Ball Run Pennant fluttering beside the right saddlebag (keeps hindquarters & legs unobstructed!)
+  const ribGeo = new THREE.PlaneGeometry(0.14, 1.18, 2, 16);
+  ribGeo.translate(0, -0.59, 0);
+  const rp = ribGeo.attributes.position;
+  for (let i = 0; i < rp.count; i++) {
+    const t = Math.abs(rp.getY(i)) / 1.18;
+    rp.setX(i, rp.getX(i) * (1.0 - t * 0.55));
+  }
+  ribGeo.computeVertexNormals();
   const ribMat = new THREE.MeshStandardMaterial({ map: checkTex, side: THREE.DoubleSide, roughness: 0.65 });
   const ribMesh = new THREE.Mesh(ribGeo, ribMat);
-  ribMesh.position.set(0.0, 0.04, -0.82);
-  ribMesh.rotation.x = 1.15;
+  ribMesh.position.set(0.30, 0.05, -0.46);
+  ribMesh.rotation.x = 1.25;
+  ribMesh.rotation.z = -0.22;
   padGroup.add(ribMesh);
 
   horseMesh.add(padGroup);
@@ -255,11 +263,12 @@ export function applySBRHorseMold(horseMesh, mats) {
   return {
     update(elapsed, speed = 0) {
       const p = ribMesh.geometry.attributes.position;
+      const amp = 0.09 + Math.min(0.28, speed * 0.016);
       for (let i = 0; i < p.count; i++) {
         const y = baseArr[i * 3 + 1];
-        const t = Math.abs(y) / 1.85;
-        p.setX(i, baseArr[i * 3] + Math.sin(elapsed * 5.2 + t * 7.0) * (0.14 + speed * 0.015) * t);
-        p.setZ(i, baseArr[i * 3 + 2] + Math.cos(elapsed * 4.4 + t * 6.0) * 0.12 * t);
+        const t = Math.abs(y) / 1.18;
+        p.setX(i, baseArr[i * 3] + Math.sin(elapsed * 5.6 + t * 6.5) * amp * t);
+        p.setZ(i, baseArr[i * 3 + 2] + Math.cos(elapsed * 4.8 + t * 5.5) * amp * 0.8 * t);
       }
       p.needsUpdate = true;
     },

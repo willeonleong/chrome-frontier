@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { getTerrainHeight } from './terrain.js';
+import { batchStaticGroup } from './staticBatcher.js';
 
 /**
  * THE BURNING WOODEN TROJAN HORSE EFFIGY & OUTLAW FESTOON CAMP
@@ -155,11 +156,13 @@ export function buildBurningHorseEffigy(scene, mats, { x = 14.5, z = 12.2 } = {}
     [0, 2.4, 1.0, -0.8],
     [0, 0.5, -1.1, 0.2],
   ];
+  const flameMeshes = [];
   for (const [fx, fy, fz, ry] of flamePlacements) {
     const fMesh = new THREE.Mesh(flameGeo, flameMat);
     fMesh.position.set(fx, fy, fz);
     fMesh.rotation.y = ry;
     root.add(fMesh);
+    flameMeshes.push(fMesh);
   }
 
   // === 3. SOARING FIRE EMBERS & SPARKS (GPU THREE.Points) ===
@@ -191,6 +194,8 @@ export function buildBurningHorseEffigy(scene, mats, { x = 14.5, z = 12.2 } = {}
   fireLight.userData.baseIntensity = 22;
   root.add(fireLight);
 
+  // Merge all static effigy planks (~60+) by (material, castShadow, receiveShadow) into 2-4 batches!
+  batchStaticGroup(root, new Set([embers, fireLight, ...flameMeshes]));
   scene.add(root);
 
   // === 4. OVERHEAD EDISON BULB FESTOONS & DRAPED CAMP CANOPIES (Images 2 & 3!) ===
@@ -258,10 +263,13 @@ export function buildBurningHorseEffigy(scene, mats, { x = 14.5, z = 12.2 } = {}
   canopy.rotation.z = 0.25;
   campGroup.add(canopy);
 
+  // Merge poles, festoon cords, and 30 Edison bulbs into static batches!
+  batchStaticGroup(campGroup);
   scene.add(campGroup);
 
   return {
     mesh: root,
+    campGroup,
     update(dt, elapsed, beatPulse = 0) {
       flameUniforms.uTime.value = elapsed;
       flameUniforms.uBeat.value = beatPulse;

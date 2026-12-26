@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { getTerrainHeight, getTrailFactor } from './terrain.js';
 import { PhysicsWorld } from '../physics/collision.js';
 import { buildInteriorsAndOutbuildings } from './buildInteriors.js';
@@ -106,6 +107,7 @@ export async function loadGeologyAssets(mats = null, onProgress = null) {
           const mList = Array.isArray(c.material) ? c.material : [c.material];
           for (const m of mList) {
             if (typeof m.roughness === 'number' && m.roughness < 0.06) m.roughness = 0.06;
+            if (j.key.startsWith('canyon_')) m.side = THREE.DoubleSide;
             if (typeof m.transmission === 'number' && m.transmission > 0) {
               m.transmission = 0;
               m.transparent = true;
@@ -241,9 +243,13 @@ function addWalkableStairsOrRamp(group, physics, mats, {
   }
 }
 
-export async function buildWorld(scene, mats, quality = 'high', perf = null, onProgress = null) {
+export async function buildWorld(rootScene, mats, quality = 'high', perf = null, onProgress = null) {
   const rng = mulberry32(42077);
   const physics = new PhysicsWorld(getTerrainHeight, 212);
+  // All desert buildings, props, canyons & cacti live inside desertGroup so stage portals can swap worlds cleanly!
+  const desertGroup = new THREE.Group();
+  rootScene.add(desertGroup);
+  const scene = desertGroup;
   const animatables = [];
   const collectibles = [];
   const shootables = [];
@@ -300,7 +306,7 @@ export async function buildWorld(scene, mats, quality = 'high', perf = null, onP
 
   const terrainMesh = new THREE.Mesh(terrainGeo, mats.matteSand);
   terrainMesh.receiveShadow = true;
-  scene.add(terrainMesh);
+  rootScene.add(terrainMesh);
 
   // =========================================================================
   // 2. SUN-DIAL PLAZA & 30m CANTILEVERED MERIDIAN CLOCK TOWER (0, 0)
@@ -1090,10 +1096,10 @@ export async function buildWorld(scene, mats, quality = 'high', perf = null, onP
 
   // --- D. COLOSSAL HORIZON CHROME INDUSTRIAL MEGA-STRUCTURE (Image 4!) & STREET GRATES ---
   {
-    // Perforated Mirror-Chrome Street Grates, Timber Curbs & Wagon Wheel Ruts along South Arrival Road (3 InstancedMeshes!)
+    // Weathered Cast-Iron Street Grates, Timber Curbs & Wagon Wheel Ruts along South Arrival Road
     const zStops = [];
     for (let z = 14; z <= 36; z += 4.5) zStops.push(z);
-    const grateInst = new THREE.InstancedMesh(new THREE.BoxGeometry(2.1, 0.06, 3.6), mats.mirrorChrome, zStops.length);
+    const grateInst = new THREE.InstancedMesh(new THREE.BoxGeometry(2.1, 0.05, 3.6), mats.darkGunmetal, zStops.length);
     grateInst.receiveShadow = true;
     const rutInst = new THREE.InstancedMesh(new THREE.BoxGeometry(0.45, 0.02, 4.4), mats.darkTimber, zStops.length * 2);
     rutInst.receiveShadow = true;
@@ -1170,22 +1176,34 @@ export async function buildWorld(scene, mats, quality = 'high', perf = null, onP
     wm.add(hub);
     animatables.push((dt) => { hub.rotation.z += dt * 1.1; });
     scene.add(wm);
+    if (perf) perf.registerShadowGroup(wm, 8.0);
     physics.addSolidCylinder({ cx: wmX, cz: wmZ, radius: 0.7, minY: wmY, maxY: wmY + 12 });
 
-    // Overturned Chrome Locomotive Wreckage
-    const rx = 72, rz = 35, ry = getTerrainHeight(rx, rz);
+    // Sculpted Half-Buried Chrome-Iron Locomotive Wreckage (Sulphur Dunes Landmark, clear of Gate 2 lane!)
+    const rx = 76, rz = 48, ry = getTerrainHeight(rx, rz);
     const wreck = new THREE.Group();
-    wreck.position.set(rx, ry, rz);
-    wreck.rotation.y = 0.6;
-    const boiler = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.45, 8.2, 18), mats.mirrorChrome);
-    boiler.rotation.set(0.15, 0, Math.PI / 2 + 0.25);
-    boiler.position.set(0, 1.3, 0); boiler.castShadow = true; wreck.add(boiler);
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(3.2, 3.2, 3.0), mats.weatheredMetal);
-    cab.position.set(-4.2, 1.3, 0.4); cab.rotation.z = 0.35; cab.castShadow = true; wreck.add(cab);
-    const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.35, 2.2, 12), mats.oxidisedBrass);
-    stack.position.set(3.2, 2.5, -0.4); stack.rotation.z = -0.4; wreck.add(stack);
+    wreck.position.set(rx, ry - 0.35, rz);
+    wreck.rotation.y = 0.45;
+    const boiler = new THREE.Mesh(new THREE.CylinderGeometry(1.38, 1.44, 7.6, 16), mats.rustedIron);
+    boiler.rotation.set(0.18, 0, Math.PI / 2 + 0.22);
+    boiler.position.set(0, 1.15, 0); boiler.castShadow = true; wreck.add(boiler);
+    const chromeBand = new THREE.Mesh(new THREE.TorusGeometry(1.42, 0.12, 8, 20), mats.mirrorChrome);
+    chromeBand.rotation.set(0.22, Math.PI / 2, 0);
+    chromeBand.position.set(1.2, 1.42, 0); wreck.add(chromeBand);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.68, 12, 8), mats.oxidisedBrass);
+    dome.position.set(-0.6, 2.15, 0); wreck.add(dome);
+    const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.34, 2.1, 12), mats.darkGunmetal);
+    stack.position.set(2.8, 2.35, -0.3); stack.rotation.z = -0.36; wreck.add(stack);
+    const cowCatcher = new THREE.Mesh(new THREE.ConeGeometry(1.45, 2.2, 4), mats.weatheredMetal);
+    cowCatcher.rotation.set(Math.PI / 2 + 0.22, Math.PI / 4, -Math.PI / 2);
+    cowCatcher.position.set(4.1, 0.72, 0); wreck.add(cowCatcher);
+    for (const wx of [-2.4, -0.6, 1.4]) {
+      const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.14, 6, 16), mats.oxidisedBrass);
+      wheel.position.set(wx, 0.55, 1.25); wheel.rotation.x = 0.15; wreck.add(wheel);
+    }
     scene.add(wreck);
-    physics.addSolidBox({ cx: rx, cz: rz, halfW: 4.5, halfD: 2.2, rotY: 0.6, minY: ry, maxY: ry + 4.5 });
+    if (perf) perf.registerShadowGroup(wreck, 9.0);
+    physics.addSolidBox({ cx: rx, cz: rz, halfW: 4.4, halfD: 2.0, rotY: 0.45, minY: ry, maxY: ry + 4.0 });
   }
 
   // =========================================================================
@@ -1200,14 +1218,21 @@ export async function buildWorld(scene, mats, quality = 'high', perf = null, onP
       const src = geology[key];
       if (!src) return;
       const inst = src.clone(true);
-      const y = getTerrainHeight(x, z) - 0.6;
+      const y = getTerrainHeight(x, z) - 1.35;
       inst.position.set(x, y, z);
       inst.rotation.y = rotY;
       inst.scale.set(sx, sy, sz);
       canyonGrp.add(inst);
       if (perf) perf.registerShadowGroup(inst, Math.max(sx, sz) * 8.0);
       if (colRadius > 0) {
-        physics.addSolidCylinder({ cx: x, cz: z, radius: colRadius, minY: y - 2, maxY: y + 24 * sy });
+        inst.updateMatrixWorld(true);
+        const bBox = new THREE.Box3().setFromObject(inst);
+        const bCenter = new THREE.Vector3();
+        const bSize = new THREE.Vector3();
+        bBox.getCenter(bCenter);
+        bBox.getSize(bSize);
+        const trueRadius = Math.max(colRadius, Math.max(bSize.x, bSize.z) * 0.44);
+        physics.addSolidCylinder({ cx: bCenter.x, cz: bCenter.z, radius: trueRadius, minY: bBox.min.y - 1.5, maxY: bBox.max.y + 1.0 });
       }
     };
 
@@ -1234,16 +1259,16 @@ export async function buildWorld(scene, mats, quality = 'high', perf = null, onP
       ['canyon_cliff_strata', -62, -138, 0.7, 2.4, 2.1, 2.2, 14.0],
       ['canyon_cliff_strata',  18, -142, 1.9, 2.6, 2.2, 2.0, 15.0],
       ['canyon_cliff_strata', -135, -35, 2.6, 2.3, 1.9, 2.1, 14.0],
-      ['canyon_cliff_strata',  138,  15, 0.3, 2.2, 1.8, 2.0, 14.0],
+      ['canyon_cliff_strata',  168, -22, 0.4, 2.0, 1.7, 1.9, 13.0],
     ];
     for (const f of canyonFormations) placeGeo(...f);
 
-    // Sculpted Fractured Strata Boulder Clusters along canyon floor, trail edges, and dunes!
+    // Sculpted Fractured Strata Boulder Clusters along canyon floor, trail edges, and dunes (clear of race gates!)
     const boulderSites = [
       [-18, -36, 0.4, 1.2], [-34, -64, 1.9, 1.5], [-54, -84, 2.8, 1.4],
-      [-82, -88, 0.7, 1.3], [-104, -86, 2.1, 1.6], [34, 28, 1.2, 1.5],
-      [56, 42, 2.5, 1.7], [48, -34, 0.9, 1.6], [-44, 22, 1.7, 1.5],
-      [88, -68, 2.9, 1.8], [-32, 34, 0.3, 1.3], [14, 42, 2.2, 1.4],
+      [-82, -88, 0.7, 1.3], [-104, -86, 2.1, 1.6], [36, 52, 1.2, 1.4],
+      [54, 58, 2.5, 1.5], [48, -34, 0.9, 1.6], [-44, 22, 1.7, 1.5],
+      [112, -68, 2.9, 1.6], [-32, 34, 0.3, 1.3], [14, 48, 2.2, 1.4],
     ];
     for (const [bx, bz, rot, sc] of boulderSites) {
       placeGeo('strata_boulders', bx, bz, rot, sc, sc * 0.95, sc, sc * 2.2);
@@ -1543,6 +1568,7 @@ export async function buildWorld(scene, mats, quality = 'high', perf = null, onP
       physics.addSolidCylinder({ cx: ox + dx, cz: oz + dz, radius: 1.2, minY: oy, maxY: oy + 6 });
     }
     batchStaticGroup(outpost, new Set([obCore]));
+    if (perf) perf.registerShadowGroup(outpost, 20.0);
     scene.add(outpost);
   }
 
@@ -1571,6 +1597,12 @@ export async function buildWorld(scene, mats, quality = 'high', perf = null, onP
 
   const boulderPool = ['strata_boulders', 'boulder_v1', 'boulder_v3', 'boulder_v4', 'boulder_v5', 'boulder_v6']
     .map((k) => geology[k]).filter(Boolean);
+  const boulderHalfSpans = boulderPool.map((src) => {
+    src.updateMatrixWorld(true);
+    const sz = new THREE.Vector3();
+    new THREE.Box3().setFromObject(src).getSize(sz);
+    return Math.max(1.2, Math.max(sz.x, sz.z) * 0.46);
+  });
   if (boulderPool.length > 0) {
     const fieldCount = quality === 'high' ? 48 : 24;
     // Spatial quadrant bucketing (NE/NW/SE/SW) so InstancedMesh frustum-culls out-of-view boulders cleanly!
@@ -1585,6 +1617,7 @@ export async function buildWorld(scene, mats, quality = 'high', perf = null, onP
       if (getTrailFactor(rx, rz) > 0.22) continue;
       if (Math.hypot(rx - 115, rz + 105) < 26) continue;
       if (Math.hypot(rx + 95, rz + 95) < 26) continue;
+      if (Math.hypot(rx - 60, rz - 34) < 22 || Math.hypot(rx - 78, rz - 18) < 24 || Math.hypot(rx - 96, rz - 2) < 22 || Math.hypot(rx - 92, rz + 34) < 20 || Math.hypot(rx - 88, rz + 68) < 18) continue;
       const ry = getTerrainHeight(rx, rz);
       const sc = 0.75 + rng() * 1.45;
       const bucketIdx = bPlaced % boulderPool.length;
@@ -1604,7 +1637,8 @@ export async function buildWorld(scene, mats, quality = 'high', perf = null, onP
         succulentMatrices.push(dummy.matrix.clone());
       }
       bPlaced++;
-      physics.addSolidCylinder({ cx: rx, cz: rz, radius: Math.max(0.95, sc * 1.65), minY: ry - 1, maxY: ry + Math.max(1.8, sc * 3.0) });
+      const trueBoulderR = Math.max(1.35, (boulderHalfSpans[bucketIdx] || 1.8) * sc);
+      physics.addSolidCylinder({ cx: rx, cz: rz, radius: trueBoulderR, minY: ry - 1.5, maxY: ry + Math.max(2.2, sc * 3.5) });
     }
     for (let q = 0; q < 4; q++) {
       boulderPool.forEach((src, idx) => {
@@ -1614,10 +1648,43 @@ export async function buildWorld(scene, mats, quality = 'high', perf = null, onP
     if (geology.veg_succulent) addInstancedGltfGroup(geology.veg_succulent, succulentMatrices, false);
   }
 
-  // Saguaro Cacti (using mats.dryVegetation — fixed undefined mats.desertPlant that caused bright white poles!)
-  const cactusCount = quality === 'high' ? 90 : 45;
-  const cactusTrunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.22, 0.28, 3.6, 8), mats.dryVegetation, cactusCount);
-  cactusTrunk.castShadow = true;
+  // Sculpted Branching Saguaro Cacti (organic fluted trunk + dome + curved arms, zero bare cylinder sticks!)
+  const cactusParts = [];
+  const trunkPts = [
+    new THREE.Vector2(0.01, -1.8),
+    new THREE.Vector2(0.28, -1.75),
+    new THREE.Vector2(0.24, -0.5),
+    new THREE.Vector2(0.25, 0.9),
+    new THREE.Vector2(0.20, 1.72),
+    new THREE.Vector2(0.01, 1.92),
+  ];
+  const trunkGeo = new THREE.LatheGeometry(trunkPts, 9);
+  const tPos = trunkGeo.attributes.position;
+  for (let i = 0; i < tPos.count; i++) {
+    const x = tPos.getX(i), z = tPos.getZ(i);
+    const rib = 1.0 + Math.cos(Math.atan2(z, x) * 6.0) * 0.08;
+    tPos.setX(i, x * rib);
+    tPos.setZ(i, z * rib);
+  }
+  trunkGeo.computeVertexNormals();
+  cactusParts.push(trunkGeo);
+  const armSpecs = [
+    [[0.20, 0.05, 0], [0.58, 0.14, 0], [0.68, 0.62, 0.04], [0.68, 1.25, 0.04]],
+    [[-0.18, 0.42, 0], [-0.52, 0.50, -0.04], [-0.62, 0.95, -0.04], [-0.60, 1.48, -0.04]],
+  ];
+  for (const pts of armSpecs) {
+    const curve = new THREE.CatmullRomCurve3(pts.map(([ax, ay, az]) => new THREE.Vector3(ax, ay, az)));
+    cactusParts.push(new THREE.TubeGeometry(curve, 10, 0.15, 7, false));
+    const cap = new THREE.SphereGeometry(0.15, 7, 5);
+    const end = pts[pts.length - 1];
+    cap.translate(end[0], end[1], end[2]);
+    cactusParts.push(cap);
+  }
+  const saguaroGeo = mergeGeometries(cactusParts, false);
+  const cactusCount = quality === 'high' ? 80 : 40;
+  const cactusTrunk = new THREE.InstancedMesh(saguaroGeo, mats.dryVegetation, cactusCount);
+  cactusTrunk.castShadow = false; // Beyond plaza shadow frustum: avoids wasted shadow draws!
+  cactusTrunk.receiveShadow = true;
   let cPlaced = 0;
   for (let i = 0; i < 300 && cPlaced < cactusCount; i++) {
     const a = rng() * Math.PI * 2;
@@ -1737,6 +1804,8 @@ export async function buildWorld(scene, mats, quality = 'high', perf = null, onP
 
   return {
     physics,
+    desertGroup,
+    terrainMesh,
     animatables,
     collectibles,
     anomalies,

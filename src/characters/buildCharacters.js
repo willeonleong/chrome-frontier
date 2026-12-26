@@ -427,9 +427,9 @@ export async function createPlayerCharacter(mats) {
       kStar.scale.set(1, 1, 0.35);
       kStar.position.set(0, 4, 9.0);
       lb.add(kStar);
-      // Gilded Western Boot Spur
-      const spur = new THREE.Mesh(new THREE.TorusGeometry(3.0, 0.7, 6, 12), pal.goldCouture);
-      spur.position.set(0, -34, -8.5);
+      // Gilded Western Boot Spur mounted snugly onto the heel counter
+      const spur = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.55, 6, 12), pal.goldCouture);
+      spur.position.set(0, -34, -5.2);
       spur.rotation.y = Math.PI / 2;
       lb.add(spur);
     }
@@ -604,10 +604,10 @@ export async function createChromeHorse(mats) {
     cinch.scale.set(0.96, 1.0, 0.88);
     tack.add(cinch);
     for (const s of [-1, 1]) {
-      const fender = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.42, 0.16), pal.saddleLeather);
-      fender.position.set(s * 0.34, -0.22, 0.04); fender.rotation.z = s * 0.08; tack.add(fender);
-      const stirrup = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.015, 6, 14), pal.oxidisedBrass);
-      stirrup.position.set(s * 0.36, -0.46, 0.04); stirrup.rotation.y = Math.PI / 2; tack.add(stirrup);
+      const fender = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.48, 0.16), pal.saddleLeather);
+      fender.position.set(s * 0.35, -0.26, 0.03); fender.rotation.z = s * 0.08; tack.add(fender);
+      const stirrup = new THREE.Mesh(new THREE.TorusGeometry(0.070, 0.015, 6, 14), pal.oxidisedBrass);
+      stirrup.position.set(s * 0.37, -0.54, 0.01); stirrup.rotation.y = Math.PI / 2; tack.add(stirrup);
       // Twin Leather Saddlebags resting cleanly on upper rear flanks
       const bag = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.22, 0.26), pal.darkLeather);
       bag.position.set(s * 0.32, -0.10, -0.34); bag.rotation.z = s * 0.12; tack.add(bag);
@@ -652,12 +652,25 @@ export async function createChromeHorse(mats) {
   let idleTime = 0;
   let terrainPitch = 0;
   let terrainRoll = 0;
+  let riderBob = 0;
+  let riderPitch = 0;
+  let animTime = 0.40; // Grounded compact 4-hoof stance frame of Horse.glb (minY = 0.000!)
   const horseBrain = new HorseBrain();
+  const CLIP_DUR = 1.5;
+
+  // Measured Horse.glb morph-target aerial suspension curve (peaks +0.435m at t=0.80s)
+  function getMorphAerialLift(tSec) {
+    const p = ((tSec % CLIP_DUR) + CLIP_DUR) % CLIP_DUR;
+    return 0.43 * Math.exp(-Math.pow((p - 0.78) / 0.19, 2.0));
+  }
 
   return {
     mesh: container,
     get currentState() { return horseBrain.state; },
-    seatOffset: new THREE.Vector3(0, 0.58, -0.05), // Deep, flush Western saddle seating (no floating!)
+    seatOffset: new THREE.Vector3(0, 0.72, -0.02), // Pelvis flush on Western saddle, bent boots inside stirrups
+    getRiderMotion() {
+      return { yOff: riderBob, pitch: riderPitch, roll: terrainRoll };
+    },
     adaptToTerrain(terrainHeightFn, yaw, turnRate, dt) {
       const x = container.position.x, z = container.position.z;
       const fx = Math.sin(yaw), fz = Math.cos(yaw);
@@ -679,21 +692,38 @@ export async function createChromeHorse(mats) {
       idleTime += dt;
       if (!mixer) return;
       const hb = horseBrain.update(dt, idleTime, speed, isRiding, playerDist);
-      if (speed < 0.35) {
-        // Dedicated Equine FSM: breathing, grazing head dip, alert scan, hoof paw & snort shake!
-        mixer.setTime(0.18 + hb.pawAnim);
-        bodyPivot.position.y = hb.breathe * 0.018;
-        bodyPivot.scale.set(1.0 + hb.breathe * 0.014, 1.0 + hb.breathe * 0.012, 1.0);
-        bodyPivot.rotation.x = damp(bodyPivot.rotation.x, terrainPitch + hb.pitchBias, 5, dt);
-        bodyPivot.rotation.y = damp(bodyPivot.rotation.y, hb.yawBias, 4, dt);
+      if (speed < 0.45) {
+        // Smoothly settle back to the grounded compact stance (t=0.40s, minY=0.000) — NEVER freeze in mid-air leap!
+        let diff = 0.40 - (animTime % CLIP_DUR);
+        if (diff > CLIP_DUR * 0.5) diff -= CLIP_DUR;
+        if (diff < -CLIP_DUR * 0.5) diff += CLIP_DUR;
+        animTime = ((animTime + diff * Math.min(1, dt * 7.5)) % CLIP_DUR + CLIP_DUR) % CLIP_DUR;
+        mixer.setTime(animTime);
+        const liftComp = getMorphAerialLift(animTime);
+        bodyPivot.position.y = -liftComp + hb.breathe * 0.010;
+        bodyPivot.scale.set(1.0 + hb.breathe * 0.012, 1.0 + hb.breathe * 0.010, 1.0);
+        bodyPivot.rotation.x = damp(bodyPivot.rotation.x, terrainPitch + hb.pitchBias * 0.6, 5, dt);
+        bodyPivot.rotation.y = damp(bodyPivot.rotation.y, hb.yawBias * 0.6, 4, dt);
         bodyPivot.rotation.z = damp(bodyPivot.rotation.z, terrainRoll + hb.rollBias, 5, dt);
+        riderBob = bodyPivot.position.y + 0.02;
+        riderPitch = terrainPitch + hb.pitchBias * 0.25;
       } else {
-        mixer.update(dt * hb.timeScale);
-        bodyPivot.position.y = 0;
+        animTime = (animTime + dt * hb.timeScale) % CLIP_DUR;
+        mixer.setTime(animTime);
+        const phase = (animTime / CLIP_DUR) * Math.PI * 2.0;
+        const speedNorm = Math.min(1, speed / 22.0);
+        // Cancel excessive aerial suspension so hooves always stay grounded during walk/trot & realistic at gallop!
+        const aerialLift = getMorphAerialLift(animTime);
+        const groundClamp = THREE.MathUtils.lerp(0.92, 0.58, speedNorm);
+        const pivotY = -aerialLift * groundClamp;
+        const gallopPitch = Math.cos(phase) * (0.010 + speedNorm * 0.036);
+        bodyPivot.position.y = pivotY;
         bodyPivot.scale.set(1, 1, 1);
-        bodyPivot.rotation.x = damp(bodyPivot.rotation.x, terrainPitch, 8, dt);
+        bodyPivot.rotation.x = damp(bodyPivot.rotation.x, terrainPitch + gallopPitch, 10, dt);
         bodyPivot.rotation.y = damp(bodyPivot.rotation.y, 0, 8, dt);
         bodyPivot.rotation.z = damp(bodyPivot.rotation.z, terrainRoll, 8, dt);
+        riderBob = pivotY + Math.sin(phase - 0.35) * (0.015 + speedNorm * 0.035);
+        riderPitch = terrainPitch + gallopPitch * 0.50;
       }
     },
   };

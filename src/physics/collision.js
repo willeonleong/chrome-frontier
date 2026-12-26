@@ -13,46 +13,52 @@ export class PhysicsWorld {
   constructor(terrainHeightFn, worldRadius = 212) {
     this.terrainHeightFn = terrainHeightFn;
     this.worldRadius = worldRadius;
+    this.activeStage = 'desert';
+    this.registerStage = 'desert';
     this.decks = [];
     this.ramps = [];
     this.solids = [];
     this.cylinders = [];
   }
 
+  setActiveStage(stageId) {
+    this.activeStage = stageId || 'desert';
+  }
+
   /**
    * Adds a walkable horizontal deck (e.g., porch, elevated terrace, plaza tier, bridge).
    * If a character approaches from below (actorY + stepUp < topY), it acts as a solid wall.
    */
-  addWalkableDeck({ cx, cz, halfW, halfD, rotY = 0, topY, baseY = -10, solidSides = true }) {
+  addWalkableDeck({ cx, cz, halfW, halfD, rotY = 0, topY, baseY = -10, solidSides = true, stage = this.registerStage }) {
     const cos = Math.cos(rotY);
     const sin = Math.sin(rotY);
-    this.decks.push({ cx, cz, halfW, halfD, rotY, cos, sin, topY, baseY, solidSides });
+    this.decks.push({ cx, cz, halfW, halfD, rotY, cos, sin, topY, baseY, solidSides, stage });
   }
 
   /**
    * Adds a walkable sloped ramp or staircase in local OBB coordinates.
    * Local +Z (dir = 1) or -Z (dir = -1) interpolates linearly from lowY to highY.
    */
-  addRamp({ cx, cz, halfW, halfD, rotY = 0, lowY, highY, dir = 1 }) {
+  addRamp({ cx, cz, halfW, halfD, rotY = 0, lowY, highY, dir = 1, stage = this.registerStage }) {
     const cos = Math.cos(rotY);
     const sin = Math.sin(rotY);
-    this.ramps.push({ cx, cz, halfW, halfD, rotY, cos, sin, lowY, highY, dir });
+    this.ramps.push({ cx, cz, halfW, halfD, rotY, cos, sin, lowY, highY, dir, stage });
   }
 
   /**
    * Adds a solid 3D oriented bounding box (building core, wall, counter, railing).
    */
-  addSolidBox({ cx, cz, halfW, halfD, rotY = 0, minY = -10, maxY = 60 }) {
+  addSolidBox({ cx, cz, halfW, halfD, rotY = 0, minY = -10, maxY = 60, stage = this.registerStage }) {
     const cos = Math.cos(rotY);
     const sin = Math.sin(rotY);
-    this.solids.push({ cx, cz, halfW, halfD, rotY, cos, sin, minY, maxY });
+    this.solids.push({ cx, cz, halfW, halfD, rotY, cos, sin, minY, maxY, stage });
   }
 
   /**
    * Adds a solid vertical cylinder (silo, clock tower plinth, rock spire, pillar).
    */
-  addSolidCylinder({ cx, cz, radius, minY = -10, maxY = 60 }) {
-    this.cylinders.push({ cx, cz, radius, minY, maxY });
+  addSolidCylinder({ cx, cz, radius, minY = -10, maxY = 60, stage = this.registerStage }) {
+    this.cylinders.push({ cx, cz, radius, minY, maxY, stage });
   }
 
   /**
@@ -77,6 +83,7 @@ export class PhysicsWorld {
     // Check ramps & stairs first (continuous slope)
     for (let i = 0; i < this.ramps.length; i++) {
       const r = this.ramps[i];
+      if (r.stage && r.stage !== this.activeStage) continue;
       const { lx, lz } = this._toLocal(x, z, r);
       if (Math.abs(lx) <= r.halfW + 0.15 && Math.abs(lz) <= r.halfD + 0.15) {
         const rawT = (lz / (r.halfD * 2)) + 0.5; // 0 at -halfD, 1 at +halfD
@@ -91,6 +98,7 @@ export class PhysicsWorld {
     // Check walkable decks
     for (let i = 0; i < this.decks.length; i++) {
       const d = this.decks[i];
+      if (d.stage && d.stage !== this.activeStage) continue;
       const { lx, lz } = this._toLocal(x, z, d);
       if (Math.abs(lx) <= d.halfW + 0.08 && Math.abs(lz) <= d.halfD + 0.08) {
         if (d.topY <= actorY + stepUp && d.topY > bestY) {
@@ -150,6 +158,7 @@ export class PhysicsWorld {
       // 1. Solid OBB walls & buildings
       for (let i = 0; i < this.solids.length; i++) {
         const s = this.solids[i];
+        if (s.stage && s.stage !== this.activeStage) continue;
         if (actorY + actorHeight < s.minY || actorY > s.maxY - 0.1) continue;
         this._pushOutOBB(pos, radius, s);
       }
@@ -157,6 +166,7 @@ export class PhysicsWorld {
       // 2. Elevated decks that are TOO HIGH to step up onto (blocks walking through porches!)
       for (let i = 0; i < this.decks.length; i++) {
         const d = this.decks[i];
+        if (d.stage && d.stage !== this.activeStage) continue;
         if (!d.solidSides) continue;
         if (actorY + stepUp >= d.topY) continue; // character can step on top
         if (actorY + actorHeight < d.baseY) continue;
@@ -166,6 +176,7 @@ export class PhysicsWorld {
       // 3. Solid cylinders
       for (let i = 0; i < this.cylinders.length; i++) {
         const c = this.cylinders[i];
+        if (c.stage && c.stage !== this.activeStage) continue;
         if (actorY + actorHeight < c.minY || actorY > c.maxY - 0.1) continue;
         const dx = pos.x - c.cx;
         const dz = pos.z - c.cz;
@@ -242,6 +253,7 @@ export class PhysicsWorld {
       let blocked = false;
       for (let i = 0; i < this.solids.length; i++) {
         const b = this.solids[i];
+        if (b.stage && b.stage !== this.activeStage) continue;
         if (probe.y < b.minY || probe.y > b.maxY) continue;
         const { lx, lz } = this._toLocal(probe.x, probe.z, b);
         if (Math.abs(lx) < b.halfW + 0.35 && Math.abs(lz) < b.halfD + 0.35) {
@@ -252,6 +264,7 @@ export class PhysicsWorld {
       if (!blocked) {
         for (let i = 0; i < this.cylinders.length; i++) {
           const c = this.cylinders[i];
+          if (c.stage && c.stage !== this.activeStage) continue;
           if (probe.y < c.minY || probe.y > c.maxY) continue;
           if (Math.hypot(probe.x - c.cx, probe.z - c.cz) < c.radius + 0.35) {
             blocked = true;

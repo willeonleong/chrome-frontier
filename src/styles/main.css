@@ -492,6 +492,25 @@ html, body {
 }
 .pipe-btn:hover { border-color: var(--acid-lime); color: var(--acid-lime); }
 
+/* Meridian Desert Sprint Race Telemetry Pill ([L]) */
+.race-hud {
+  position: fixed; top: 68px; left: 50%; transform: translateX(-50%); z-index: 26;
+  display: flex; align-items: center; gap: 12px;
+  padding: 8px 16px;
+  background: rgba(10, 12, 18, 0.84);
+  border: 1px solid rgba(217, 255, 77, 0.45);
+  border-bottom: 2px solid var(--acid-lime);
+  backdrop-filter: blur(10px);
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+}
+.race-chip { font-size: 11px; font-weight: 800; letter-spacing: 0.14em; color: #28e6ff; }
+.race-timer { font-size: 16px; font-weight: 800; letter-spacing: 0.08em; color: #ffffff; }
+.race-pos {
+  font-size: 11px; font-weight: 800; letter-spacing: 0.12em;
+  color: var(--acid-lime); padding: 2px 7px; border: 1px solid rgba(217, 255, 77, 0.4);
+}
+.race-pb { font-size: 10px; letter-spacing: 0.1em; color: var(--chrome-mid); }
+
 /* Dialogue */
 .dialogue-box {
   position: fixed; left: 50%; bottom: 32px; transform: translateX(-50%);

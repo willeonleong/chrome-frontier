@@ -55,18 +55,31 @@ export function createMechanicalHound(mats, { x = 6.5, z = -12.0, patrolRadius =
   root.add(body);
 
   const armorMat = (mats.oxidisedSteel || mats.darkGunmetal || new THREE.MeshStandardMaterial({ color: 0x262930, metalness: 0.78, roughness: 0.42 })).clone();
+  const ceramicMat = new THREE.MeshStandardMaterial({
+    color: 0xe6e3d8,
+    metalness: 0.24,
+    roughness: 0.44,
+  });
   const muscleMat = (mats.darkGunmetal || new THREE.MeshStandardMaterial({ color: 0x1b1d22, metalness: 0.55, roughness: 0.58 })).clone();
+  const cableMat = new THREE.MeshStandardMaterial({ color: 0x16181c, metalness: 0.35, roughness: 0.72 });
+  const blazeMat = new THREE.MeshStandardMaterial({
+    color: 0x38d890,
+    emissive: 0x188855,
+    emissiveIntensity: 0.85,
+    metalness: 0.45,
+    roughness: 0.25,
+  });
   const brassMat = (mats.oxidisedBrass || new THREE.MeshStandardMaterial({ color: 0xc29348, metalness: 0.85, roughness: 0.34 })).clone();
   const trimMat = (mats.satinChrome || mats.satinSteel || new THREE.MeshStandardMaterial({ color: 0xb5bcc4, metalness: 0.88, roughness: 0.28 })).clone();
   const visorMat = new THREE.MeshStandardMaterial({
     color: 0xffb84d,
-    emissive: 0xff9a2e,
-    emissiveIntensity: 2.2,
-    roughness: 0.18,
-    metalness: 0.35,
+    emissive: 0xff4522,
+    emissiveIntensity: 2.6,
+    roughness: 0.16,
+    metalness: 0.30,
   });
 
-  // === 1. TRUE CANINE TORSO: Deep Ribcage -> Tucked Loins -> Pelvis ===
+  // === 1. TRUE CANINE TORSO: Deep Ribcage -> Tucked Loins -> Pelvis (HZD Titanium + Ceramic Carapace) ===
   const chestPts = [
     new THREE.Vector2(0.001, -0.58), // Pelvis rear cap
     new THREE.Vector2(0.145, -0.46), // Narrow muscular haunch
@@ -84,41 +97,62 @@ export function createMechanicalHound(mats, { x = 6.5, z = -12.0, patrolRadius =
   torso.receiveShadow = true;
   body.add(torso);
 
-  // Overlapping armored dorsal spine plates curving gracefully along the back
+  // Overlapping HZD Ceramic-White Modular Dorsal Carapace Plates & Titanium Spine Ribs
   for (let i = 0; i < 6; i++) {
     const t = i / 5;
     const pz = 0.32 - t * 0.72;
     const py = 0.21 - Math.abs(t - 0.32) * 0.10;
-    const plate = new THREE.Mesh(new THREE.SphereGeometry(0.18 - t * 0.04, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.52), armorMat);
-    plate.scale.set(0.92, 0.45, 0.95);
+    const plateMat = (i % 2 === 0 || i === 1) ? ceramicMat : armorMat;
+    const plate = new THREE.Mesh(new THREE.SphereGeometry(0.185 - t * 0.038, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.52), plateMat);
+    plate.scale.set(0.95, 0.48, 0.96);
     plate.position.set(0, py, pz);
     plate.rotation.x = 0.2 - t * 0.35;
-    plate.castShadow = true;
+    plate.castShadow = i < 4;
     body.add(plate);
 
-    // Subtle brass dorsal ridge fin
-    const fin = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.09, 4), brassMat);
-    fin.position.set(0, py + 0.085, pz);
-    fin.rotation.x = -0.45;
+    // Swept dorsal radiator blade (Scorcher spine fin!)
+    const fin = new THREE.Mesh(new THREE.ConeGeometry(0.024, 0.11, 4), i < 3 ? ceramicMat : brassMat);
+    fin.position.set(0, py + 0.092, pz);
+    fin.rotation.x = -0.52;
     body.add(fin);
   }
 
-  // Sculpted angled shoulder blades (scapulae) & muscular hip haunches
+  // Twin HZD Dorsal Hip-Mine / Exhaust Turbine Pods & Sternum Blaze Canister
   for (const s of [-1, 1]) {
-    const scap = new THREE.Mesh(createTaperedLimb(0.09, 0.075, 0.055, 0.28, 8), armorMat);
-    scap.position.set(s * 0.185, 0.14, 0.29);
-    scap.rotation.set(0.42, 0, s * 0.12);
+    const pod = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.16, 0.28), ceramicMat);
+    pod.position.set(s * 0.20, 0.19, -0.26);
+    pod.rotation.set(0.18, s * 0.16, -s * 0.22);
+    body.add(pod);
+    const intake = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.048, 0.14, 8), brassMat);
+    intake.rotation.x = Math.PI * 0.5;
+    intake.position.set(s * 0.20, 0.19, -0.14);
+    body.add(intake);
+  }
+  const canister = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.22, 8), blazeMat);
+  canister.rotation.x = Math.PI * 0.5;
+  canister.position.set(0, -0.12, -0.05);
+  body.add(canister);
+
+  // Sculpted HZD Ceramic-Armored Shoulder Blades & Muscular Hip Haunches
+  for (const s of [-1, 1]) {
+    const scap = new THREE.Mesh(createTaperedLimb(0.095, 0.078, 0.058, 0.29, 8), ceramicMat);
+    scap.position.set(s * 0.19, 0.14, 0.29);
+    scap.rotation.set(0.42, 0, s * 0.14);
     scap.castShadow = true;
     body.add(scap);
 
-    const haunch = new THREE.Mesh(new THREE.SphereGeometry(0.135, 10, 8), armorMat);
-    haunch.scale.set(0.65, 1.12, 1.25);
+    const haunch = new THREE.Mesh(new THREE.SphereGeometry(0.138, 10, 8), armorMat);
+    haunch.scale.set(0.66, 1.12, 1.25);
     haunch.position.set(s * 0.165, 0.04, -0.42);
     haunch.castShadow = true;
     body.add(haunch);
+    const haunchPlate = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.19, 0.22), ceramicMat);
+    haunchPlate.position.set(s * 0.22, 0.06, -0.42);
+    haunchPlate.rotation.z = -s * 0.18;
+    body.add(haunchPlate);
   }
 
-  // === 2. ARCHED MUSCULAR NECK & SCULPTED WOLF/HOUND SKULL ===
+  // === 2. ARCHED NECK, HYDRAULIC CABLES & MULTI-LENS SCORCHER SKULL ===
   const neckPivot = new THREE.Group();
   neckPivot.position.set(0, 0.12, 0.38);
   body.add(neckPivot);
@@ -137,17 +171,37 @@ export function createMechanicalHound(mats, { x = 6.5, z = -12.0, patrolRadius =
   neck.castShadow = true;
   neckPivot.add(neck);
 
+  // Twin thick braided HZD hydraulic cables draping from behind the jaw down to the chest!
+  for (const s of [-1, 1]) {
+    const cableCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(s * 0.10, 0.22, 0.22),
+      new THREE.Vector3(s * 0.17, 0.04, 0.26),
+      new THREE.Vector3(s * 0.13, -0.14, 0.12),
+      new THREE.Vector3(s * 0.08, -0.18, -0.06),
+    ]);
+    const cable = new THREE.Mesh(new THREE.TubeGeometry(cableCurve, 12, 0.024, 6, false), cableMat);
+    neckPivot.add(cable);
+  }
+
   const headPivot = new THREE.Group();
   headPivot.position.set(0, 0.28, 0.24);
   neckPivot.add(headPivot);
 
-  // Cranial dome (sleek predatory brow & tapered cheek plates)
-  const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.118, 12, 10), armorMat);
-  cranium.scale.set(0.86, 0.78, 1.22);
+  // Ceramic-White HZD Cranial Hood over Dark Titanium Subframe
+  const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.122, 12, 10), ceramicMat);
+  cranium.scale.set(0.88, 0.78, 1.24);
   cranium.castShadow = true;
   headPivot.add(cranium);
 
-  // Tapered elongated hound snout / muzzle
+  // Cheek-Flare Blade Guards (signature Scorcher jowl plates!)
+  for (const s of [-1, 1]) {
+    const cheek = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.095, 0.22), ceramicMat);
+    cheek.position.set(s * 0.105, -0.025, 0.09);
+    cheek.rotation.set(0.12, s * 0.24, s * 0.35);
+    headPivot.add(cheek);
+  }
+
+  // Tapered elongated hound snout / muzzle with white ceramic dorsal cowl
   const snoutGeo = createTaperedLimb(0.088, 0.068, 0.042, 0.28, 8);
   snoutGeo.rotateX(-Math.PI * 0.5 + 0.08);
   const snout = new THREE.Mesh(snoutGeo, armorMat);
@@ -156,25 +210,32 @@ export function createMechanicalHound(mats, { x = 6.5, z = -12.0, patrolRadius =
   snout.castShadow = true;
   headPivot.add(snout);
 
+  const bridgeCowl = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.028, 0.24), ceramicMat);
+  bridgeCowl.position.set(0, 0.048, 0.17);
+  bridgeCowl.rotation.x = 0.08;
+  headPivot.add(bridgeCowl);
+
   // Dark metallic nose pad
   const nose = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 6), muscleMat);
   nose.scale.set(1.1, 0.75, 0.9);
   nose.position.set(0, -0.015, 0.335);
   headPivot.add(nose);
 
-  // Gleaming optical predator eyes
+  // Multi-lens HZD Optical Cluster + Swept Ceramic Sensor Fins
   for (const s of [-1, 1]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 6), visorMat);
-    eye.position.set(s * 0.062, 0.028, 0.115);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 6), visorMat);
+    eye.position.set(s * 0.062, 0.026, 0.118);
     headPivot.add(eye);
+    const subEye = new THREE.Mesh(new THREE.SphereGeometry(0.013, 6, 5), visorMat);
+    subEye.position.set(s * 0.042, 0.016, 0.145);
+    headPivot.add(subEye);
 
-    // Swept pointed alert ears
     const earPivot = new THREE.Group();
     earPivot.position.set(s * 0.072, 0.075, -0.025);
-    const earBlade = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.16, 4), armorMat);
+    const earBlade = new THREE.Mesh(new THREE.ConeGeometry(0.044, 0.18, 4), ceramicMat);
     earBlade.scale.set(0.55, 1.0, 1.0);
-    earBlade.position.y = 0.07;
-    earBlade.rotation.set(-0.22, s * 0.28, -s * 0.18);
+    earBlade.position.y = 0.075;
+    earBlade.rotation.set(-0.28, s * 0.28, -s * 0.20);
     earPivot.add(earBlade);
     headPivot.add(earPivot);
   }
@@ -247,7 +308,7 @@ export function createMechanicalHound(mats, { x = 6.5, z = -12.0, patrolRadius =
     const hock = new THREE.Group();
     hock.position.set(0, -0.22, -0.20);
     hock.add(new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 6), brassMat));
-    const meta = new THREE.Mesh(createTaperedLimb(0.032, 0.026, 0.022, 0.28, 8), trimMat);
+    const meta = new THREE.Mesh(createTaperedLimb(0.032, 0.026, 0.022, 0.28, 8), ceramicMat);
     meta.castShadow = true;
     hock.add(meta);
     const paw = createCaninePaw(muscleMat);

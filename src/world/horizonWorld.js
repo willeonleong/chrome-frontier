@@ -1,16 +1,19 @@
 import * as THREE from 'three';
 import { getTerrainHeight } from './terrain.js';
+import { batchStaticGroup } from './staticBatcher.js';
 
 /**
  * HORIZON ZERO DAWN × STEEL BALL RUN ENVIRONMENTAL CRAFT LAYER
- *  - Monumental shattered Precursor Orbital Mega-Arch thrusting from the desert horizon
- *  - Layered ancient mesa spires & tilted ruined pylons for Decima-grade aerial perspective
- *  - 1,800 GPU wind-swaying curved red-gold tall grass blades (1-draw-call InstancedMesh!)
- *  - 3 articulated soaring mechanical Sky-Raptors (Glinthawk/Stormbird inspired) circling the Dali Moon
- *  - Drifting bioluminescent spores & sunlit golden pollen motes (THREE.Points — GTAOPass safe!)
+ *  - Endless Outer Desert Planet Dune Skirt (238m..1180m) + Textured Distant Rim Buttes
+ *  - Monumental Shattered Precursor Orbital Mega-Arch & Crooked Precursor Skyscraper Spire
+ *  - 2 Articulated Patrolling Horizon *Tallneck* Colossi on the surrounding desert flats
+ *  - 3 Articulated Soaring Mechanical Sky-Raptors (Glinthawk/Stormbird silhouettes)
+ *  - Drifting Bioluminescent Spores & Sunlit Golden Pollen Motes (THREE.Points — GTAOPass safe!)
  */
 export function buildHorizonWorld(scene, mats) {
   const root = new THREE.Group();
+  const staticHorizon = new THREE.Group();
+  root.add(staticHorizon);
 
   const conduitUniforms = {
     uTime: { value: 0 },
@@ -19,7 +22,6 @@ export function buildHorizonWorld(scene, mats) {
   };
 
   // === 1. MONUMENTAL SHATTERED PRECURSOR ORBITAL MEGA-ARCH ===
-  // Frames the Colossal Interstellar Dali Moon with breathtaking Horizon Zero Dawn scale!
   const archSteelMat = mats.heavyRustIron || mats.oxidisedSteel || new THREE.MeshStandardMaterial({
     color: 0x3b3532,
     metalness: 0.72,
@@ -29,6 +31,24 @@ export function buildHorizonWorld(scene, mats) {
     color: 0x625a52,
     roughness: 0.92,
     metalness: 0.08,
+  });
+  const rockMesaMat = mats.weatheredRock || mats.desertStone || concreteMat;
+  const ceramicWhiteMat = new THREE.MeshStandardMaterial({
+    color: 0xe6e3d8,
+    metalness: 0.22,
+    roughness: 0.45,
+  });
+  const tallneckGlowMat = new THREE.MeshStandardMaterial({
+    color: 0x38eeff,
+    emissive: 0x1fd8ff,
+    emissiveIntensity: 2.4,
+    roughness: 0.2,
+    metalness: 0.1,
+  });
+  const tallneckBrassMat = mats.oxidisedBrass || new THREE.MeshStandardMaterial({
+    color: 0xc29348,
+    metalness: 0.85,
+    roughness: 0.34,
   });
   const conduitMat = new THREE.ShaderMaterial({
     uniforms: conduitUniforms,
@@ -67,7 +87,7 @@ export function buildHorizonWorld(scene, mats) {
   const megaArc = new THREE.Mesh(megaArcGeo, archSteelMat);
   megaArc.castShadow = false;
   megaArc.receiveShadow = true;
-  root.add(megaArc);
+  staticHorizon.add(megaArc);
 
   // Glowing HZD Focus energy conduit tracing the inner spine of the shattered mega-arch!
   const conduitGeo = new THREE.TubeGeometry(megaArcCurve, 56, 0.42, 6, false);
@@ -83,7 +103,7 @@ export function buildHorizonWorld(scene, mats) {
   ]);
   const eastStump = new THREE.Mesh(new THREE.TubeGeometry(eastStumpCurve, 28, 2.8, 7, false), concreteMat);
   eastStump.receiveShadow = true;
-  root.add(eastStump);
+  staticHorizon.add(eastStump);
 
   // Structural diagonal truss ribs & weathered precursor fins along the mega-arch
   const ribGeo = new THREE.BoxGeometry(1.1, 10.5, 5.2);
@@ -95,8 +115,26 @@ export function buildHorizonWorld(scene, mats) {
     rib.position.copy(pt);
     rib.lookAt(pt.clone().add(tang));
     rib.rotateZ(0.25);
-    root.add(rib);
+    staticHorizon.add(rib);
   }
+
+  // Crooked Shattered Precursor Skyscraper Spire on the NW Ridge (HZD Ancient City Ruin!)
+  const spireGroup = new THREE.Group();
+  spireGroup.position.set(-148, -4, -188);
+  spireGroup.rotation.set(0.08, 0.35, -0.14);
+  for (let tier = 0; tier < 5; tier++) {
+    const w = 13 - tier * 1.4;
+    const h = 14 - tier * 0.8;
+    const colFrame = new THREE.Mesh(new THREE.BoxGeometry(w, h, w * 0.72), concreteMat);
+    colFrame.position.set(tier * 0.4, tier * 11.5 + 8, 0);
+    spireGroup.add(colFrame);
+    for (const sx of [-1, 1]) {
+      const girder = new THREE.Mesh(new THREE.BoxGeometry(1.2, h + 3.2, 1.2), archSteelMat);
+      girder.position.set(sx * (w * 0.52) + tier * 0.4, tier * 11.5 + 9, w * 0.34);
+      spireGroup.add(girder);
+    }
+  }
+  staticHorizon.add(spireGroup);
 
   // Orbiting fractured precursor monolith shards suspended in magnetic drift!
   const shards = [];
@@ -116,24 +154,19 @@ export function buildHorizonWorld(scene, mats) {
     shards.push({ mesh: s, baseY: s.position.y, phase: i * 1.15, speed: 0.4 + (i % 3) * 0.18 });
   }
 
-  // === 2. MULTI-LAYERED PAINTERLY MESA SPIRES & DEEP AERIAL-PERSPECTIVE CANYON RIDGES ===
+  // === 2. TEXTURED MULTI-LAYERED MESA SPIRES, PLANETARY RIM BUTTES & ENDLESS DESERT DUNES ===
   const mesaSpecs = [
-    // Mid-distance dramatic sandstone spires
+    // Mid-distance dramatic textured sandstone spires
     [-125, -135, 22, 46], [-68, -148, 28, 34], [18, -155, 24, 38],
     [82, -142, 32, 52],   [138, -118, 26, 42], [-142, -55, 24, 32], [146, -42, 22, 36],
-    // Deep far-horizon towering Citadel/Butte silhouettes (Images 2 & 4 depth!)
-    [-195, -210, 46, 86], [-115, -230, 52, 74], [48, -235, 58, 92],
-    [168, -215, 48, 78],  [-210, -115, 42, 64], [212, -108, 44, 68],
-    [-160, 125, 38, 52],  [175, 130, 42, 58],   [0, 195, 56, 62],
+    // Far-horizon towering Citadel/Butte silhouettes (360..640m planet horizon!)
+    [-225, -240, 54, 96], [-115, -295, 62, 82], [68, -315, 68, 108],
+    [228, -245, 58, 86],  [-295, -125, 54, 76], [305, -108, 56, 82],
+    [-245, 195, 52, 68],  [265, 210, 56, 74],   [0, 320, 74, 84],
+    [-390, -430, 92, 138], [260, -490, 98, 145], [460, -60, 88, 112], [-470, 95, 86, 108],
   ];
-  const farMesaMat = new THREE.MeshStandardMaterial({
-    color: 0x8b6a58,
-    roughness: 0.96,
-    metalness: 0.04,
-  });
   for (let mi = 0; mi < mesaSpecs.length; mi++) {
     const [mx, mz, mr, mh] = mesaSpecs[mi];
-    // Organic stepped canyon spire via displaced cone/lathe profile
     const mGeo = new THREE.CylinderGeometry(mr * 0.34, mr, mh, 14, 7);
     const mp = mGeo.attributes.position;
     for (let i = 0; i < mp.count; i++) {
@@ -143,114 +176,243 @@ export function buildHorizonWorld(scene, mats) {
       mp.setXYZ(i, vx * strata, vy, vz * strata);
     }
     mGeo.computeVertexNormals();
-    const mesa = new THREE.Mesh(mGeo, mi >= 7 ? farMesaMat : concreteMat);
-    mesa.position.set(mx, mh * 0.42 - 6, mz);
-    root.add(mesa);
+    const mesa = new THREE.Mesh(mGeo, mi % 2 === 0 ? rockMesaMat : concreteMat);
+    mesa.position.set(mx, mh * 0.42 - 8, mz);
+    mesa.castShadow = false;
+    mesa.receiveShadow = mi < 7;
+    staticHorizon.add(mesa);
   }
 
-  // === 3. 1,800 GPU WIND-SWAYING HORIZON RED-GOLD TALL GRASS BLADES (1-Draw-Call InstancedMesh!) ===
-  const bladeGeo = new THREE.PlaneGeometry(0.18, 1.35, 1, 4);
-  bladeGeo.translate(0, 0.675, 0);
-  const bPos = bladeGeo.attributes.position;
-  for (let i = 0; i < bPos.count; i++) {
-    const y = bPos.getY(i);
-    const t = y / 1.35;
-    bPos.setX(i, bPos.getX(i) * (1.0 - t * 0.88)); // Taper to razor tip!
-    bPos.setZ(i, Math.pow(t, 2.0) * 0.24); // Graceful curve!
+  // Endless Outer Desert Planet Dune Skirt (R = 236m .. 1180m beyond playable 520m terrain)
+  function getOuterDuneY(x, z) {
+    const r = Math.hypot(x, z);
+    const fade = THREE.MathUtils.clamp((r - 236) / 140, 0, 1);
+    const baseTerrain = getTerrainHeight(
+      THREE.MathUtils.clamp(x, -252, 252),
+      THREE.MathUtils.clamp(z, -252, 252)
+    );
+    const wave = (Math.sin(x * 0.017 + z * 0.011) * 14.0
+      + Math.cos(z * 0.023 - x * 0.009) * 10.5
+      + Math.sin((x + z) * 0.042) * 3.8) * fade;
+    return baseTerrain + wave - fade * 2.5;
   }
-  bladeGeo.computeVertexNormals();
 
-  const grassUniforms = {
-    uTime: { value: 0 },
-    uBaseCol: { value: new THREE.Color(0x521d14) },
-    uTipCol:  { value: new THREE.Color(0xe8a838) },
-    uGlowTip: { value: new THREE.Color(0x28e6ff) },
-    // Relational wake interactors: Silas, Argentum Horse, and nearest Outlaw!
-    uInteractor0: { value: new THREE.Vector3(0, -999, 0) },
-    uInteractor1: { value: new THREE.Vector3(0, -999, 0) },
-    uInteractor2: { value: new THREE.Vector3(0, -999, 0) },
-  };
-  const grassMat = new THREE.ShaderMaterial({
-    uniforms: grassUniforms,
-    side: THREE.DoubleSide,
-    vertexShader: `
-      uniform float uTime;
-      uniform vec3 uInteractor0;
-      uniform vec3 uInteractor1;
-      uniform vec3 uInteractor2;
-      varying float vH;
-      varying float vRand;
-
-      vec2 pushAway(vec2 bladeXZ, vec3 actorPos, float radius) {
-        vec2 diff = bladeXZ - actorPos.xz;
-        float d = length(diff);
-        if (d < radius && d > 0.001) {
-          float push = pow(1.0 - d / radius, 1.6) * 0.92;
-          return normalize(diff) * push;
-        }
-        return vec2(0.0);
-      }
-
-      void main() {
-        vH = clamp(position.y / 1.35, 0.0, 1.0);
-        vec4 wOrigin = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-        vRand = fract(sin(dot(wOrigin.xz, vec2(12.9898, 78.233))) * 43758.5453);
-        vec3 p = position;
-        float sway = sin(uTime * 1.9 + wOrigin.x * 0.45 + wOrigin.z * 0.35 + vRand * 6.28) * 0.34;
-        float gust = sin(uTime * 0.7 - wOrigin.x * 0.14) * 0.18;
-        vec2 wake = pushAway(wOrigin.xz, uInteractor0, 2.6)
-                  + pushAway(wOrigin.xz, uInteractor1, 3.0)
-                  + pushAway(wOrigin.xz, uInteractor2, 2.3);
-        float bend = vH * vH;
-        p.x += (sway + gust + wake.x * 1.45) * bend;
-        p.z += (cos(uTime * 1.5 + wOrigin.z * 0.4) * 0.14 + wake.y * 1.45) * bend;
-        p.y -= length(wake) * 0.38 * bend;
-        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(p, 1.0);
-      }
-    `,
-    fragmentShader: `
-      uniform vec3 uBaseCol;
-      uniform vec3 uTipCol;
-      uniform vec3 uGlowTip;
-      varying float vH;
-      varying float vRand;
-      void main() {
-        vec3 col = mix(uBaseCol, uTipCol, pow(vH, 0.85));
-        // Subtle bioluminescent Horizon-style rim tips on rare blades!
-        float bio = step(0.84, vRand) * smoothstep(0.68, 1.0, vH);
-        col = mix(col, uGlowTip * 1.25, bio * 0.7);
-        gl_FragColor = vec4(col, 1.0);
-      }
-    `,
+  const skirtGeo = new THREE.RingGeometry(236, 1180, 96, 20);
+  skirtGeo.rotateX(-Math.PI * 0.5);
+  const sPosArr = skirtGeo.attributes.position;
+  const sColors = new Float32Array(sPosArr.count * 3);
+  const innerSand = new THREE.Color(0xc48b5c);
+  const midSand = new THREE.Color(0xb8764c);
+  const horizonDune = new THREE.Color(0x9a6456);
+  const _c = new THREE.Color();
+  for (let i = 0; i < sPosArr.count; i++) {
+    const vx = sPosArr.getX(i);
+    const vz = sPosArr.getZ(i);
+    const vy = getOuterDuneY(vx, vz);
+    sPosArr.setY(i, vy);
+    const r = Math.hypot(vx, vz);
+    const t = THREE.MathUtils.clamp((r - 236) / 940, 0, 1);
+    _c.copy(innerSand).lerp(midSand, Math.min(1, t * 1.6)).lerp(horizonDune, Math.max(0, (t - 0.35) / 0.65));
+    sColors[i * 3] = _c.r;
+    sColors[i * 3 + 1] = _c.g;
+    sColors[i * 3 + 2] = _c.b;
+  }
+  skirtGeo.setAttribute('color', new THREE.BufferAttribute(sColors, 3));
+  skirtGeo.computeVertexNormals();
+  const skirtMat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.94,
+    metalness: 0.03,
   });
+  const duneSkirt = new THREE.Mesh(skirtGeo, skirtMat);
+  duneSkirt.castShadow = false;
+  duneSkirt.receiveShadow = false;
+  staticHorizon.add(duneSkirt);
 
-  const GRASS_COUNT = 1600;
-  const grassInst = new THREE.InstancedMesh(bladeGeo, grassMat, GRASS_COUNT);
-  grassInst.visible = false; // Hidden: flat neon-yellow strips clashed with real PBR desert sand & rocks!
-  const dummy = new THREE.Object3D();
-  // Natural lush red-gold Horizon stealth patches flanking the road & burning effigy (never blocking center walkway!)
-  const patches = [
-    [-9.5, 21.0, 5.5], [9.5, 20.5, 5.5],
-    [-12.5, 13.5, 4.8], [16.5, 14.5, 5.2],
-    [-14.5, -2.5, 5.0], [14.5, -3.5, 5.0],
-    [-8.5, -18.5, 5.5], [9.5, -17.5, 5.5],
-  ];
-  for (let i = 0; i < GRASS_COUNT; i++) {
-    const patch = patches[i % patches.length];
-    const r = Math.sqrt(Math.random()) * patch[2];
-    const a = Math.random() * Math.PI * 2;
-    const gx = patch[0] + Math.cos(a) * r;
-    const gz = patch[1] + Math.sin(a) * r;
-    const gy = getTerrainHeight(gx, gz);
-    dummy.position.set(gx, gy - 0.05, gz);
-    dummy.rotation.set(0, Math.random() * Math.PI * 2, 0);
-    const sc = 0.7 + Math.random() * 0.85;
-    dummy.scale.set(sc, sc * (0.75 + Math.random() * 0.55), sc);
-    dummy.updateMatrix();
-    grassInst.setMatrixAt(i, dummy.matrix);
+  // Batch all static mega-arch geometry, spires, textured mesas, and desert skirt into ~4 draw calls!
+  batchStaticGroup(staticHorizon);
+
+  // === 3. PATROLLING HORIZON ZERO DAWN TALLNECK COLOSSI (Sculpted Non-Box Biomechanical Striders!) ===
+  function makeTaperedStrut(topR, midR, botR, len, segs = 10) {
+    const pts = [
+      new THREE.Vector2(0.001, 0),
+      new THREE.Vector2(topR, -len * 0.12),
+      new THREE.Vector2(midR, -len * 0.52),
+      new THREE.Vector2(botR, -len * 0.90),
+      new THREE.Vector2(0.001, -len),
+    ];
+    const g = new THREE.LatheGeometry(pts, segs);
+    g.computeVertexNormals();
+    return g;
   }
-  grassInst.instanceMatrix.needsUpdate = true;
-  root.add(grassInst);
+
+  const tallnecks = [];
+  function createTallneck(loopPts, speed, startT) {
+    const grp = new THREE.Group();
+
+    // Sculpted Ceramic & Titanium Pelvis Core (Lathe hull + curved armored carapace — zero BoxGeometry!)
+    const hullPts = [
+      new THREE.Vector2(0.001, -3.2),
+      new THREE.Vector2(1.45, -2.2),
+      new THREE.Vector2(1.75, 0.2),
+      new THREE.Vector2(1.95, 2.1),
+      new THREE.Vector2(1.35, 3.1),
+      new THREE.Vector2(0.001, 3.5),
+    ];
+    const hullGeo = new THREE.LatheGeometry(hullPts, 12);
+    hullGeo.rotateX(Math.PI * 0.5);
+    hullGeo.scale(0.88, 1.05, 1.0);
+    const pelvis = new THREE.Mesh(hullGeo, archSteelMat);
+    pelvis.position.set(0, 11.4, 0);
+    grp.add(pelvis);
+
+    const carapace = new THREE.Mesh(
+      new THREE.SphereGeometry(2.15, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.52),
+      ceramicWhiteMat
+    );
+    carapace.scale.set(0.82, 0.65, 1.68);
+    carapace.position.set(0, 12.1, 0.15);
+    grp.add(carapace);
+
+    // Swept Rear Stabilizer Tail Blades (matching white-mold Field Tallneck reference!)
+    for (const [sy, sz, rot] of [[13.2, -3.5, -0.55], [11.8, -3.9, -0.22], [10.6, -3.6, 0.25]]) {
+      const blade = new THREE.Mesh(new THREE.ConeGeometry(0.32, 2.8, 4), ceramicWhiteMat);
+      blade.scale.set(0.28, 1.0, 1.2);
+      blade.position.set(0, sy, sz);
+      blade.rotation.x = rot - Math.PI * 0.5;
+      grp.add(blade);
+    }
+
+    for (const s of [-1, 1]) {
+      const hipDrum = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.26, 8, 16), tallneckBrassMat);
+      hipDrum.rotation.y = Math.PI * 0.5;
+      hipDrum.position.set(s * 1.85, 11.2, -2.1);
+      grp.add(hipDrum);
+      const shDrum = new THREE.Mesh(new THREE.TorusGeometry(1.22, 0.28, 8, 16), tallneckBrassMat);
+      shDrum.rotation.y = Math.PI * 0.5;
+      shDrum.position.set(s * 1.85, 11.5, 2.1);
+      grp.add(shDrum);
+    }
+
+    // Sweeping Curved Neck Spine Truss + Contoured Ceramic Ribs
+    const neckPivot = new THREE.Group();
+    neckPivot.position.set(0, 12.4, 2.1);
+    grp.add(neckPivot);
+
+    const neckCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0, 3.8, 0.5),
+      new THREE.Vector3(0, 7.8, 1.6),
+      new THREE.Vector3(0, 11.4, 2.3),
+    ]);
+    const neckTube = new THREE.Mesh(new THREE.TubeGeometry(neckCurve, 14, 0.72, 8, false), archSteelMat);
+    neckPivot.add(neckTube);
+
+    const neckCableCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0.4, 0.85),
+      new THREE.Vector3(0, 4.2, 1.45),
+      new THREE.Vector3(0, 8.2, 2.35),
+      new THREE.Vector3(0, 10.9, 2.65),
+    ]);
+    neckPivot.add(new THREE.Mesh(new THREE.TubeGeometry(neckCableCurve, 12, 0.24, 6, false), tallneckBrassMat));
+
+    for (let k = 0; k < 6; k++) {
+      const f = (k + 0.5) / 6;
+      const pt = neckCurve.getPointAt(f);
+      const rib = new THREE.Mesh(new THREE.SphereGeometry(0.95, 10, 8), ceramicWhiteMat);
+      rib.scale.set(0.92, 0.62, 1.35);
+      rib.position.copy(pt);
+      rib.rotation.x = 0.24;
+      neckPivot.add(rib);
+    }
+    const dorsalFin = new THREE.Mesh(new THREE.ConeGeometry(0.45, 7.2, 5), ceramicWhiteMat);
+    dorsalFin.scale.set(0.32, 1.0, 1.4);
+    dorsalFin.position.set(0, 6.4, -0.35);
+    dorsalFin.rotation.x = 0.24;
+    neckPivot.add(dorsalFin);
+
+    // Monumental Cantilevered Tallneck Saucer Radar Head (~13.5m wide!)
+    const headDiscPivot = new THREE.Group();
+    headDiscPivot.position.set(0, 11.4, 2.3);
+    neckPivot.add(headDiscPivot);
+    const discHull = new THREE.Mesh(new THREE.CylinderGeometry(6.8, 4.6, 1.15, 22), ceramicWhiteMat);
+    discHull.scale.set(0.84, 1.0, 1.24);
+    discHull.position.set(0, 0, 1.2);
+    headDiscPivot.add(discHull);
+    const discCap = new THREE.Mesh(
+      new THREE.SphereGeometry(6.6, 20, 8, 0, Math.PI * 2, 0, Math.PI * 0.22),
+      ceramicWhiteMat
+    );
+    discCap.scale.set(0.84, 0.35, 1.24);
+    discCap.position.set(0, -0.2, 1.2);
+    headDiscPivot.add(discCap);
+    const discUnder = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 2.2, 0.85, 16), tallneckBrassMat);
+    discUnder.scale.set(0.84, 1.0, 1.24);
+    discUnder.position.set(0, -0.75, 1.2);
+    headDiscPivot.add(discUnder);
+    const discGlow = new THREE.Mesh(new THREE.TorusGeometry(6.6, 0.22, 6, 30), tallneckGlowMat);
+    discGlow.rotation.x = Math.PI * 0.5;
+    discGlow.scale.set(0.84, 1.24, 1.0);
+    discGlow.position.set(0, 0.12, 1.2);
+    headDiscPivot.add(discGlow);
+    for (const s of [-1, 1]) {
+      const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.15, 4.4, 6), archSteelMat);
+      ant.position.set(s * 3.1, 2.0, -3.2);
+      ant.rotation.x = -0.35;
+      headDiscPivot.add(ant);
+    }
+
+    // 4 Articulated Tapered Quadruped Biomechanical Stilt Legs
+    const legs = [];
+    const thighGeo = makeTaperedStrut(0.82, 0.62, 0.44, 5.8, 10);
+    const shinGeo = makeTaperedStrut(0.46, 0.36, 0.28, 6.2, 8);
+    const legCfg = [
+      { x: -1.95, z: 2.1, phase: 0 },
+      { x:  1.95, z: 2.1, phase: Math.PI },
+      { x: -1.95, z: -2.2, phase: Math.PI },
+      { x:  1.95, z: -2.2, phase: 0 },
+    ];
+    for (const lc of legCfg) {
+      const hip = new THREE.Group();
+      hip.position.set(lc.x, 11.2, lc.z);
+      const upper = new THREE.Mesh(thighGeo, ceramicWhiteMat);
+      upper.rotation.x = 0.14;
+      hip.add(upper);
+
+      const knee = new THREE.Group();
+      knee.position.set(0, -5.4, -0.55);
+      knee.add(new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 6), tallneckBrassMat));
+      const lower = new THREE.Mesh(shinGeo, archSteelMat);
+      lower.rotation.x = -0.10;
+      knee.add(lower);
+      const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 1.15, 0.72, 10), tallneckBrassMat);
+      foot.position.set(0, -5.8, 0.35);
+      knee.add(foot);
+      hip.add(knee);
+      grp.add(hip);
+      legs.push({ hip, knee, phase: lc.phase });
+    }
+
+    grp.scale.setScalar(1.48); // Monumental ~34m Horizon Zero Dawn Colossus scale
+    const path = new THREE.CatmullRomCurve3(loopPts, true);
+    root.add(grp);
+    return { grp, neckPivot, headDiscPivot, legs, path, speed, t: startT, tmpPos: new THREE.Vector3(), tmpLook: new THREE.Vector3() };
+  }
+
+  tallnecks.push(
+    createTallneck([
+      new THREE.Vector3(-82, 0, -148),
+      new THREE.Vector3(-44, 0, -162),
+      new THREE.Vector3(-56, 0, -128),
+      new THREE.Vector3(-94, 0, -134),
+    ], 0.009, 0.08),
+    createTallneck([
+      new THREE.Vector3(162, 0, -28),
+      new THREE.Vector3(178, 0, -72),
+      new THREE.Vector3(148, 0, -92),
+      new THREE.Vector3(142, 0, -44),
+    ], 0.008, 0.12)
+  );
 
   // === 4. SOARING MECHANICAL SKY-RAPTORS (Glinthawk / Stormbird silhouettes circling the Dali Moon!) ===
   const raptors = [];
@@ -319,26 +481,53 @@ export function buildHorizonWorld(scene, mats) {
 
   return {
     mesh: root,
+    resolveCollision(pos, actorRadius = 1.0) {
+      if (!pos) return;
+      const minD = 7.2 + actorRadius;
+      for (const tn of tallnecks) {
+        const dx = pos.x - tn.grp.position.x;
+        const dz = pos.z - tn.grp.position.z;
+        const dSq = dx * dx + dz * dz;
+        if (dSq < minD * minD && dSq > 1e-5) {
+          const d = Math.sqrt(dSq);
+          pos.x = tn.grp.position.x + (dx / d) * minD;
+          pos.z = tn.grp.position.z + (dz / d) * minD;
+        }
+      }
+    },
     syncMood(mood) {
       if (!mood) return;
       conduitUniforms.uGlow.value.set(mood.accentHex || '#28e6ff');
-      grassUniforms.uGlowTip.value.set(mood.secondaryHex || '#28e6ff');
-      grassUniforms.uTipCol.value.set(mood.accentHex || '#e8a838');
+      tallneckGlowMat.color.set(mood.secondaryHex || '#38eeff');
+      tallneckGlowMat.emissive.set(mood.secondaryHex || '#1fd8ff');
       sporeMat.color.set(mood.accentHex || '#d9ff7a');
     },
-    update(dt, elapsed, beatPulse = 0, interactors = null) {
+    update(dt, elapsed, beatPulse = 0) {
       conduitUniforms.uTime.value = elapsed;
       conduitUniforms.uBeat.value = beatPulse;
-      grassUniforms.uTime.value = elapsed;
-      if (interactors) {
-        if (interactors[0]) grassUniforms.uInteractor0.value.copy(interactors[0]);
-        if (interactors[1]) grassUniforms.uInteractor1.value.copy(interactors[1]);
-        if (interactors[2]) grassUniforms.uInteractor2.value.copy(interactors[2]);
-      }
 
       for (const sh of shards) {
         sh.mesh.position.y = sh.baseY + Math.sin(elapsed * sh.speed + sh.phase) * 1.45;
         sh.mesh.rotation.y += dt * 0.14;
+      }
+
+      // Monumental slow stride of patrolling Horizon Tallneck Colossi!
+      for (const tn of tallnecks) {
+        tn.t = (tn.t + dt * tn.speed) % 1.0;
+        tn.path.getPointAt(tn.t, tn.tmpPos);
+        tn.path.getPointAt((tn.t + 0.008) % 1.0, tn.tmpLook);
+        tn.tmpPos.y = getTerrainHeight(tn.tmpPos.x, tn.tmpPos.z);
+        tn.tmpLook.y = tn.tmpPos.y;
+        tn.grp.position.copy(tn.tmpPos);
+        tn.grp.lookAt(tn.tmpLook);
+        const stride = elapsed * 1.35;
+        tn.neckPivot.rotation.x = Math.sin(stride * 2.0) * 0.035;
+        tn.headDiscPivot.rotation.y = Math.sin(elapsed * 0.42) * 0.22;
+        for (const l of tn.legs) {
+          const swing = Math.sin(stride + l.phase);
+          l.hip.rotation.x = swing * 0.26;
+          l.knee.rotation.x = Math.max(0, -swing) * 0.34;
+        }
       }
 
       for (const r of raptors) {

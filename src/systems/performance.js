@@ -29,7 +29,7 @@ export class PerformanceManager {
     this.el = document.createElement('div');
     this.el.id = 'perf-overlay';
     this.el.style.cssText = `
-      position: fixed; bottom: 68px; right: 24px; z-index: 90;
+      position: fixed; top: 64px; right: 20px; z-index: 90;
       padding: 8px 12px; border-radius: 3px;
       background: rgba(10, 13, 19, 0.84); border: 1px solid rgba(217, 255, 77, 0.42);
       border-left: 2px solid #d9ff4d;

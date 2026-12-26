@@ -12,9 +12,10 @@ export function createDaliInterstellarMoon(scene) {
   const root = new THREE.Group();
   root.renderOrder = -10;
 
-  // Position low and colossal in the open sky framing the Dreamcatcher Arch & Silver Exchange skyline!
-  const anchorOffset = new THREE.Vector3(-48, 44, -235);
+  // Position beyond the outer 900m desert horizon while keeping identical colossal angular sky scale!
+  const anchorOffset = new THREE.Vector3(-170, 158, -860);
   root.position.copy(anchorOffset);
+  root.scale.setScalar(3.6);
 
   const uniforms = {
     uTime:     { value: 0 },
@@ -121,7 +122,7 @@ export function createDaliInterstellarMoon(scene) {
   root.add(moonMesh);
 
   // === 2. INTERSTELLAR / GARGANTUA ACCRETION RINGS (Custom Polar fBM Shader Disc) ===
-  const ringGeo = new THREE.PlaneGeometry(210, 210, 1, 1);
+  const ringGeo = new THREE.CircleGeometry(105, 64);
   const ringMat = new THREE.ShaderMaterial({
     uniforms,
     transparent: true,
@@ -173,7 +174,7 @@ export function createDaliInterstellarMoon(scene) {
   root.add(ringMesh);
 
   // === 3. DALÍ GRAVITATIONAL LENSING UPPER ARC (Interstellar Warp Halo) ===
-  const haloGeo = new THREE.PlaneGeometry(156, 156, 1, 1);
+  const haloGeo = new THREE.CircleGeometry(78, 48);
   const haloMat = new THREE.ShaderMaterial({
     uniforms,
     transparent: true,
@@ -198,7 +199,8 @@ export function createDaliInterstellarMoon(scene) {
         float r = length(c);
         float corona = exp(-pow((r - 0.62) * 5.8, 2.0));
         float rays = pow(abs(sin(atan(c.y, c.x) * 9.0 + uTime * 0.08)), 6.0);
-        float alpha = corona * (0.34 + rays * 0.26);
+        float edgeFade = smoothstep(0.96, 0.68, r);
+        float alpha = corona * (0.34 + rays * 0.26) * edgeFade;
         if (alpha < 0.005) discard;
         vec3 col = mix(uAccent, uPrimary, smoothstep(-0.6, 0.6, c.y));
         col = mix(col, uCool, rays * 0.35);
@@ -305,7 +307,7 @@ export function createDaliInterstellarMoon(scene) {
     update(elapsed, focusPos, cameraPos) {
       uniforms.uTime.value = elapsed;
       if (focusPos) {
-        // Infinite horizon parallax — the colossal moon looms over the world everywhere!
+        // Infinite horizon parallax — the colossal moon looms beyond the desert horizon!
         root.position.set(
           focusPos.x + anchorOffset.x,
           anchorOffset.y,

@@ -38,6 +38,7 @@ export class InputManager {
       ultimate: false,
       arakiShift: false,
       respawnWave: false,
+      race: false,
       inventory: false,
       pause: false,
     };
@@ -82,6 +83,7 @@ export class InputManager {
       else if (c === 'KeyR') this.justPressed.ultimate = true;
       else if (c === 'KeyB') this.justPressed.arakiShift = true;
       else if (c === 'KeyT') this.justPressed.respawnWave = true;
+      else if (c === 'KeyL') this.justPressed.race = true;
       else if (c === 'KeyI') this.justPressed.inventory = true;
       else if (c === 'Escape') this.justPressed.pause = true;
     });

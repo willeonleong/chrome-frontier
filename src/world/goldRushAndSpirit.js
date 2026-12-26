@@ -422,12 +422,13 @@ export function buildGoldRushAndSpiritWorld(scene, physics = null) {
   const bannerGeo = new THREE.PlaneGeometry(0.65, 2.6, 6, 16);
   const banners = [];
   for (const [bx, bz] of [[-4.8, 16.5], [4.8, 16.5]]) {
-    const bMesh = new THREE.Mesh(bannerGeo, bannerMat);
+    const geo = bannerGeo.clone();
+    const bMesh = new THREE.Mesh(geo, bannerMat);
     bMesh.position.set(bx, getTerrainHeight(bx, bz) + 1.55, bz);
     bMesh.rotation.y = Math.PI * 0.15 * (bx > 0 ? -1 : 1);
     bMesh.castShadow = true;
     root.add(bMesh);
-    banners.push({ mesh: bMesh, basePos: bannerGeo.attributes.position.array.slice(), phase: bx });
+    banners.push({ mesh: bMesh, basePos: geo.attributes.position.array.slice(), phase: bx });
   }
 
   scene.add(root);

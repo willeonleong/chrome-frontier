@@ -458,6 +458,7 @@ export function createWorldLife(scene, quality = 'high', options = {}) {
   // =========================================================================
   // 5. WIND-REACTIVE FRONTIER CLOTH BANNERS & PENNANTS (Unified Wind Field!)
   // =========================================================================
+  const bannerMeshes = [];
   if (!isBenchmark) {
     const bannerSpecs = [
       { x: 0,     y: 12.2, z: -0.9,  w: 1.05, h: 4.2, color: 0x8b1c24 }, // Meridian Clock Tower crimson banner
@@ -508,6 +509,7 @@ export function createWorldLife(scene, quality = 'high', options = {}) {
       mesh.position.set(b.x, b.y, b.z);
       mesh.castShadow = false;
       scene.add(mesh);
+      bannerMeshes.push(mesh);
     }
   }
 
@@ -518,6 +520,14 @@ export function createWorldLife(scene, quality = 'high', options = {}) {
 
   return {
     windUniforms,
+    setStageMode(stageId) {
+      const isDesert = stageId === 'desert';
+      const isMars = stageId === 'mars';
+      for (let i = 0; i < bannerMeshes.length; i++) bannerMeshes[i].visible = isDesert;
+      tuftInst.visible = !isMars;
+      shrubInst.visible = !isMars;
+      agaveInst.visible = isDesert || stageId === 'jungle';
+    },
     triggerGuidingWind(fromPos, targetPos) {
       guideOrigin.copy(fromPos);
       const dx = targetPos.x - fromPos.x;
