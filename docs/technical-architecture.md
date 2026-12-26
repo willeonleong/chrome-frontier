@@ -11,17 +11,14 @@
   - `src/data/npcsAndQuests.js` — 4-mission quest chain + branching NPC dialogues.
   - `src/main/index.js` — Third-person physics, camera collision avoidance, quest/inventory/save loop, and UI controller.
 
-## Implemented vs. Unfinished Features
+## Implemented Architecture & Features
 ### Implemented
-- Full 4-region seamless 3D frontier world (`520m × 520m`) with high-noon lighting & custom desert-reflecting chrome PMREM.
-- Original chrome protagonist with walk/run/jump animation + rideable mechanical chrome horse (*Argentum*) with galloping stride.
-- 8 distinct Chrome Frontier NPCs with unique silhouettes, names, roles, and branching dialogue.
-- Complete 4-mission quest loop (*Arrival* → *The Missing Mechanism* → *The Stranger* → *The Frontier Ride*) + 4 collectible Silver Meridian Shards.
-- Full game UI (Title Screen, Continue, HUD, Objective Compass, Dialogue, Inventory, Pause, Settings with High/Low graphics, Controls, Completion screen, LocalStorage save/load).
-- Procedural WebAudio desert wind, footsteps/hoofbeats, and metallic chimes.
+- Full 4-region seamless 3D frontier world (`520m × 520m`) with directional sun shadows, PMREM desert HDRI (`goegap_2k.hdr` / `rogland_overcast_2k.hdr`), and mood presets (`?mood=golden|d4c|amber|sunset|meridian`).
+- Mixamo skeletal protagonist (*Silas Quicksilver*) with GPU vertex-shader fluid cloth mantle, bone-parented couture visor, live-spinning holstered Steel Balls, sculpted morph-target horse (*Argentum*) with *Steel Ball Run* tack, and articulated skeletal NPCs + mechanical hounds.
+- High-speed combat & traversal: 3-hit melee combo (`LMB/J`), deflect parry (`RMB/K`), Golden Spin ricochet shots (`Q`), Infinite Rotation overdrive (`R`), Ghoststep / mounted Spur Dash (`C`), Focus Sector Scanner (`Tab`), and `[T]` Duel Trial waves.
+- 4 seamless enterable frontier interiors (Saloon with playable player-piano, General Store, Sheriff Office, Foundry Workshop) + 8 distinct NPCs with branching dialogue + 4-mission quest chain & Meridian anomalies.
+- Unified Keyboard/Mouse + DualSense/Xbox Gamepad controller input (`InputManager`), adaptive WebAudio frontier soundscape + beat-reactive *Ecstasy of Gold* procedural motif, real-time performance monitor (`?perf=1`), and CC0 pipeline preview (`?benchmark=pipeline`).
+- Full UI (Title Screen, Continue, Interactive HUD & Quick-Glyph Dock, Directional Compass, Dialogue, Inventory, Pause, Settings with High/Low graphics, Controls grid, Completion screen, LocalStorage save/load).
 
-### Known Limitations / Future Enhancements
-- Characters and buildings are built from clean stylized procedural geometry rather than skeletal-skinned GLB meshes; swapping in rigged CC0/Mixamo GLTFs is straightforward via Three.js `GLTFLoader`.
-- Combat/revolver shooting is intentionally omitted to prioritize exploration, horseback traversal, atmosphere, and narrative completion.
-- Building interiors are currently exterior-only (porches, balconies, and town square are fully explorable).
-- Gamepad support is not yet wired (keyboard + mouse pointer-lock / drag-orbit are fully supported).
+### Notes
+- Optional high-resolution asset preview files for `?benchmark=pipeline` can be downloaded anytime via `python3 assets/scripts/fetch_assets.py`; when not fetched, the preview falls back seamlessly to committed repository CC0 HDRIs, PBR textures, and Draco GLBs under `public/assets/library/`.

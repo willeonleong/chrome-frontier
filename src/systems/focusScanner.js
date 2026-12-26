@@ -55,7 +55,16 @@ export function createFocusScanner(scene) {
     depthWrite: false,
   });
 
-  function trigger(originPos, targets = [], colorHex = 0x28e6ff) {
+  const poiMarkerMat = new THREE.MeshBasicMaterial({
+    color: 0x28e6ff,
+    wireframe: true,
+    transparent: true,
+    opacity: 0.88,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+
+  function trigger(originPos, enemyTargets = [], poiTargets = [], colorHex = 0x28e6ff) {
     active = true;
     age = 0;
     uniforms.uColor.value.setHex(colorHex);
@@ -69,13 +78,24 @@ export function createFocusScanner(scene) {
     markers.length = 0;
 
     // Spawn holographic diamond focus markers over active enemies!
-    for (const t of targets) {
+    for (const t of enemyTargets) {
       if (!t || t.dead) continue;
       const m = new THREE.Mesh(markerGeo, markerMat);
       m.position.copy(t.obj.mesh.position);
       m.position.y += t.isBoss ? 3.2 : 2.3;
       scene.add(m);
-      markers.push({ mesh: m, target: t, life: 4.5 });
+      markers.push({ mesh: m, targetObj: t.obj.mesh, checkDead: () => t.dead, yOff: t.isBoss ? 3.3 : 2.3, life: 5.0 });
+    }
+
+    // Spawn cyan focus markers over nearby relics, anomalies & objective landmarks!
+    for (const p of poiTargets) {
+      if (!p || !p.mesh || !p.mesh.visible) continue;
+      if (originPos.distanceTo(p.mesh.position) > 120) continue;
+      const m = new THREE.Mesh(markerGeo, poiMarkerMat);
+      m.position.copy(p.mesh.position);
+      m.position.y += p.yOff || 2.2;
+      scene.add(m);
+      markers.push({ mesh: m, targetObj: p.mesh, checkDead: () => p.isDone && p.isDone(), yOff: p.yOff || 2.2, life: 5.5 });
     }
   }
 
@@ -99,14 +119,14 @@ export function createFocusScanner(scene) {
       for (let i = markers.length - 1; i >= 0; i--) {
         const mk = markers[i];
         mk.life -= dt;
-        if (mk.life <= 0 || mk.target.dead) {
+        if (mk.life <= 0 || (mk.checkDead && mk.checkDead())) {
           scene.remove(mk.mesh);
           markers.splice(i, 1);
           continue;
         }
-        mk.mesh.position.x = mk.target.obj.mesh.position.x;
-        mk.mesh.position.z = mk.target.obj.mesh.position.z;
-        mk.mesh.position.y = mk.target.obj.mesh.position.y + (mk.target.isBoss ? 3.3 : 2.3) + Math.sin(elapsed * 4.5) * 0.16;
+        mk.mesh.position.x = mk.targetObj.position.x;
+        mk.mesh.position.z = mk.targetObj.position.z;
+        mk.mesh.position.y = mk.targetObj.position.y + mk.yOff + Math.sin(elapsed * 4.5 + i) * 0.16;
         mk.mesh.rotation.y += dt * 2.8;
       }
     },

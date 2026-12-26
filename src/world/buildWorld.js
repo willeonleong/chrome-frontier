@@ -25,7 +25,7 @@ function makeFrontierSignMesh(title, subtitle, width, height, opts = {}) {
   return mesh;
 }
 
-export async function loadGeologyAssets(mats = null) {
+export async function loadGeologyAssets(mats = null, onProgress = null) {
   const loaded = {};
   const jobs = [
     // 7 Distinct CC0 Poly Haven photogrammetry-scanned AAA desert cliffs & boulders — Draco+WebP LOD1 (-83% tris, 3.7 MB total!)
@@ -84,10 +84,19 @@ export async function loadGeologyAssets(mats = null) {
     });
   }
 
+  // Deduplicate GLTF requests by URL so identical assets (e.g. cliff_01) only fetch & decode once
+  const urlPromiseCache = new Map();
+  let completed = 0;
+
   await Promise.all(jobs.map(async (j) => {
     try {
-      const gltf = await gltfLoader.loadAsync(j.url);
-      const root = gltf.scene;
+      let gltfPromise = urlPromiseCache.get(j.url);
+      if (!gltfPromise) {
+        gltfPromise = gltfLoader.loadAsync(j.url);
+        urlPromiseCache.set(j.url, gltfPromise);
+      }
+      const gltf = await gltfPromise;
+      const root = gltf.scene.clone(true);
       root.traverse((c) => {
         if (!c.isMesh) return;
         c.castShadow = true;
@@ -134,6 +143,9 @@ export async function loadGeologyAssets(mats = null) {
       loaded[j.key] = wrap;
     } catch (err) {
       console.warn(`Asset load failed (${j.key}):`, err);
+    } finally {
+      completed++;
+      if (onProgress) onProgress(completed / jobs.length);
     }
   }));
   return loaded;
@@ -229,7 +241,7 @@ function addWalkableStairsOrRamp(group, physics, mats, {
   }
 }
 
-export async function buildWorld(scene, mats, quality = 'high', perf = null) {
+export async function buildWorld(scene, mats, quality = 'high', perf = null, onProgress = null) {
   const rng = mulberry32(42077);
   const physics = new PhysicsWorld(getTerrainHeight, 212);
   const animatables = [];
@@ -937,6 +949,7 @@ export async function buildWorld(scene, mats, quality = 'high', perf = null) {
       label: 'BELFRY ALARM BELL',
       mesh: bell,
       radius: 1.4,
+      isStaticWorld: true,
       onHit() { bellSwing = 0.78; return 'CLANG! BELFRY BELL RUNG!'; },
     });
 
@@ -957,7 +970,8 @@ export async function buildWorld(scene, mats, quality = 'high', perf = null) {
         id: `hitch_bottle_${bi}`,
         label: 'SALOON BOTTLE',
         mesh: btl,
-        radius: 0.55,
+        radius: 0.60,
+        isStaticWorld: true,
         shattered: false,
         onHit() {
           if (this.shattered) return null;
@@ -1177,7 +1191,7 @@ export async function buildWorld(scene, mats, quality = 'high', perf = null) {
   // =========================================================================
   // 7. RECONSTRUCTED 3D SEDIMENTARY REDCHROME CANYON, ARCH & OVERHANGS
   // =========================================================================
-  const geology = await loadGeologyAssets(mats);
+  const geology = await loadGeologyAssets(mats, onProgress);
   {
     const cx = -95, cz = -95, cy = getTerrainHeight(cx, cz);
     const canyonGrp = new THREE.Group();
@@ -1294,7 +1308,8 @@ export async function buildWorld(scene, mats, quality = 'high', perf = null) {
       if (!src) continue;
       const pInst = src.clone(true);
       const py = physics.getSupportHeight(px, pz, 6.0, 12.0);
-      pInst.position.set(px, pk === 'prop_lantern_01' && Math.hypot(px - 7.2, pz + 13.2) < 0.2 ? py + 0.82 : py, pz);
+      const onTable = pk === 'prop_lantern_01' && (Math.hypot(px - 7.2, pz + 13.2) < 0.2 || Math.hypot(px + 16.2, pz - 1.8) < 0.2);
+      pInst.position.set(px, onTable ? py + 0.82 : py, pz);
       pInst.rotation.y = rot;
       pInst.scale.setScalar(sc);
       scene.add(pInst);
@@ -1619,6 +1634,7 @@ export async function buildWorld(scene, mats, quality = 'high', perf = null) {
     cactusTrunk.setMatrixAt(cPlaced++, dummy.matrix);
   }
   cactusTrunk.count = cPlaced;
+  cactusTrunk.computeBoundingSphere();
   scene.add(cactusTrunk);
 
   // =========================================================================
@@ -1652,15 +1668,21 @@ export async function buildWorld(scene, mats, quality = 'high', perf = null) {
     collectibles.push({ ...spec, mesh: grp, collected: false });
   }
 
-  // Quest Waypoint Beacon
+  // Diegetic Rotating Meridian Astrolabe Waypoint (replaces clunky sky laser!)
   const beacon = new THREE.Group();
-  const beamGeo = new THREE.CylinderGeometry(0.14, 0.45, 42, 12, 1, true);
-  const beamMat = new THREE.MeshBasicMaterial({ color: 0x5ae6ff, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false });
-  const beam = new THREE.Mesh(beamGeo, beamMat);
-  beam.position.y = 21;
-  const baseRing = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.06, 8, 28), mats.glowCyan);
-  baseRing.rotation.x = Math.PI / 2; baseRing.position.y = 0.2;
-  beacon.add(beam, baseRing);
+  const wpRingOuter = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.045, 8, 24), mats.oxidisedBrass);
+  const wpRingInner = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.035, 8, 20), mats.glowCyan);
+  const wpDiamond = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), mats.glowAmber);
+  beacon.add(wpRingOuter, wpRingInner, wpDiamond);
+  animatables.push((dt, t) => {
+    if (!beacon.visible) return;
+    wpRingOuter.rotation.y = t * 1.3;
+    wpRingOuter.rotation.x = Math.sin(t * 0.9) * 0.35;
+    wpRingInner.rotation.x = t * 1.9;
+    wpRingInner.rotation.z = t * 1.1;
+    wpDiamond.rotation.y = -t * 2.2;
+    wpDiamond.position.y = Math.sin(t * 3.0) * 0.18;
+  });
   scene.add(beacon);
 
   // =========================================================================

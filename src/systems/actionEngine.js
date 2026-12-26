@@ -26,6 +26,7 @@ export class CharacterActionController {
     this.state = 'IDLE';
     this.upperAction = 'NONE';
     this.upperTimer = 0;
+    this.upperDuration = 0.4;
     this.stumbleTimer = 0;
     this.activeClipName = '';
     this.activeAction = null;
@@ -46,7 +47,7 @@ export class CharacterActionController {
       lowLegR:   model.getObjectByName('mixamorigRightLeg'),
     };
 
-    // Mount sculpted Chrome Frontier Revolver to RightHand (visible when DRAW_AIM is active!)
+    // Mount sculpted Chrome Frontier Revolver to RightHand (visible when aiming or drawing!)
     this.revolver = null;
     if (isPlayer && this.bones.handR) {
       const gun = new THREE.Group();
@@ -85,10 +86,11 @@ export class CharacterActionController {
     this.activeClipName = name;
   }
 
-  /** Trigger a timed upper-body gesture (WAVE, INTERACT, EMOTE_POSE) without stopping legs */
+  /** Trigger a timed upper-body gesture (DRAW_AIM, SLASH_1..3, PARRY, WAVE, INTERACT, EMOTE_POSE) without stopping legs */
   triggerUpperAction(actionName, duration = 1.4) {
     if (this.state === 'STUMBLE_RECOVER') return;
     this.upperAction = actionName;
+    this.upperDuration = Math.max(0.1, duration);
     this.upperTimer = duration;
   }
 
@@ -206,17 +208,20 @@ export class CharacterActionController {
     const targetLean = this.state === 'DODGE' ? 0.36 : (this.state === 'RIDING' && speed > 10 ? 0.20 : 0);
     this.model.rotation.x = damp(this.model.rotation.x, targetLean, 11, dt);
 
-    // 4. Layered Upper-Body Actions (Draw/Aim Gun, Wave/Greet, Interact, Theatrical Pose)
+    // 4. Layered Upper-Body Actions (Draw/Aim Gun, 3-Hit Combo, Parry, Wave, Interact, Theatrical Pose)
     if (this.upperTimer > 0) {
       this.upperTimer -= dt;
       if (this.upperTimer <= 0) this.upperAction = 'NONE';
     }
-    const effectiveAim = isAiming && this.state !== 'DODGE' && this.state !== 'STUMBLE_RECOVER';
-    this.aimWeight = damp(this.aimWeight, effectiveAim ? 1.0 : 0.0, 14, dt);
+    const effectiveAim = (isAiming || this.upperAction === 'DRAW_AIM')
+      && this.state !== 'DODGE' && this.state !== 'STUMBLE_RECOVER';
+    this.aimWeight = damp(this.aimWeight, effectiveAim ? 1.0 : 0.0, 18, dt);
 
     if (this.revolver) {
-      this.revolver.visible = this.aimWeight > 0.15;
+      this.revolver.visible = this.aimWeight > 0.15 || this.upperAction === 'DRAW_AIM';
     }
+
+    const uFrac = 1.0 - Math.max(0, this.upperTimer / Math.max(0.05, this.upperDuration));
 
     if (this.aimWeight > 0.05 && this.bones.armR) {
       // Gunslinger Draw & Aim layering on Right Arm + slight torso twist!
@@ -224,6 +229,26 @@ export class CharacterActionController {
       this.bones.armR.rotation.y = THREE.MathUtils.lerp(this.bones.armR.rotation.y,  0.18, this.aimWeight);
       if (this.bones.foreArmR) this.bones.foreArmR.rotation.x = THREE.MathUtils.lerp(this.bones.foreArmR.rotation.x, -0.12, this.aimWeight);
       if (this.bones.spine) this.bones.spine.rotation.y += 0.24 * this.aimWeight;
+    } else if (this.upperAction === 'SLASH_1' && this.bones.armR) {
+      const swing = Math.sin(Math.min(1, uFrac * 1.4) * Math.PI);
+      this.bones.armR.rotation.set(-1.35 + swing * 0.55, -0.6 + swing * 1.45, -0.35);
+      if (this.bones.foreArmR) this.bones.foreArmR.rotation.x = -0.35;
+      if (this.bones.spine) this.bones.spine.rotation.y += -0.32 + swing * 0.72;
+    } else if (this.upperAction === 'SLASH_2' && this.bones.armL) {
+      const swing = Math.sin(Math.min(1, uFrac * 1.4) * Math.PI);
+      this.bones.armL.rotation.set(-1.25 + swing * 0.45, 0.75 - swing * 1.5, 0.35);
+      if (this.bones.foreArmL) this.bones.foreArmL.rotation.x = -0.35;
+      if (this.bones.spine) this.bones.spine.rotation.y += 0.35 - swing * 0.75;
+    } else if (this.upperAction === 'SLASH_3' && this.bones.armR && this.bones.armL) {
+      const swing = Math.sin(Math.min(1, uFrac * 1.3) * Math.PI);
+      this.bones.armR.rotation.set(-1.65 + swing * 1.15, 0.25, -0.55);
+      this.bones.armL.rotation.set(-1.10, -0.35, 0.65);
+      if (this.bones.spine) { this.bones.spine.rotation.x += 0.24 * swing; this.bones.spine.rotation.y += 0.45 * swing; }
+    } else if (this.upperAction === 'PARRY' && this.bones.armR && this.bones.armL) {
+      this.bones.armR.rotation.set(-1.35, 0.65, 0.25);
+      if (this.bones.foreArmR) this.bones.foreArmR.rotation.set(-0.95, 0, 0.4);
+      this.bones.armL.rotation.set(-0.95, -0.45, 0.35);
+      if (this.bones.spine) this.bones.spine.rotation.y -= 0.28;
     } else if (this.upperAction === 'WAVE' && this.bones.armR) {
       // Friendly Frontier Wave / Hat-Tip Gesture
       const w = Math.sin(t * 9.5) * 0.35;

@@ -131,8 +131,8 @@ export function buildInteriorsAndOutbuildings(scene, physics, mats, geology, ani
   const doors = [];
   const interactiveProps = [];
 
-  const registerProp = (id, label, toastMsg, wx, wz, soundFreq = 587) => {
-    interactiveProps.push({ id, label, toastMsg, x: wx, z: wz, soundFreq });
+  const registerProp = (id, label, toastMsg, wx, wz, soundFreq = 587, extra = {}) => {
+    interactiveProps.push({ id, label, toastMsg, x: wx, z: wz, soundFreq, ...extra });
   };
 
   // =========================================================================
@@ -182,7 +182,7 @@ export function buildInteriorsAndOutbuildings(scene, physics, mats, geology, ani
     const keys = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.08, 1.9), mats.polishedSilver);
     keys.position.set(-4.35, deckH + 0.88, -1.8); grp.add(keys);
     const pw = localToWorld(sx, sz, sRot, -4.4, -1.8);
-    registerProp('saloon_piano', 'Play Chrome Player-Piano', 'SALOON PLAYER-PIANO · FRONTIER RIFF', pw.x, pw.z, 659);
+    registerProp('saloon_piano', 'Play Chrome Player-Piano', 'SALOON PLAYER-PIANO · FRONTIER RIFF', pw.x, pw.z, 659, { isPiano: true });
 
     batchStaticGroup(grp, new Set(doorPivots));
     scene.add(grp);

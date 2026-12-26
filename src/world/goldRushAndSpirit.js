@@ -5,7 +5,11 @@ import { getTerrainHeight } from './terrain.js';
 /**
  * Hand-painted procedural Canvas texture for woven Spirit Textiles (ochre/turquoise/crimson/ivory)
  */
+let _cachedSpiritTex = null;
+let _cachedFeatherTex = null;
+
 function createSpiritTextileTexture() {
+  if (_cachedSpiritTex) return _cachedSpiritTex;
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 512;
@@ -64,6 +68,7 @@ function createSpiritTextileTexture() {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  _cachedSpiritTex = tex;
   return tex;
 }
 
@@ -71,6 +76,7 @@ function createSpiritTextileTexture() {
  * Hand-painted Eagle Feather texture (ivory shaft, dark obsidian tip, turquoise bead quill)
  */
 function createEagleFeatherTexture() {
+  if (_cachedFeatherTex) return _cachedFeatherTex;
   const canvas = document.createElement('canvas');
   canvas.width = 128;
   canvas.height = 512;
@@ -112,6 +118,7 @@ function createEagleFeatherTexture() {
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  _cachedFeatherTex = tex;
   return tex;
 }
 

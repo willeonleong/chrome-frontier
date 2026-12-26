@@ -29,11 +29,13 @@ export class PerformanceManager {
     this.el = document.createElement('div');
     this.el.id = 'perf-overlay';
     this.el.style.cssText = `
-      position: fixed; bottom: 64px; right: 14px; z-index: 90;
-      padding: 8px 12px; border-radius: 6px;
-      background: rgba(12, 15, 20, 0.82); border: 1px solid rgba(196, 146, 70, 0.45);
-      color: #e6ecf5; font: 11px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
-      pointer-events: none; display: none; min-width: 195px;
+      position: fixed; bottom: 68px; right: 24px; z-index: 90;
+      padding: 8px 12px; border-radius: 3px;
+      background: rgba(10, 13, 19, 0.84); border: 1px solid rgba(217, 255, 77, 0.42);
+      border-left: 2px solid #d9ff4d;
+      color: #e6ecf5; font: 10.5px/1.48 ui-monospace, SFMono-Regular, Menlo, monospace;
+      pointer-events: none; display: none; min-width: 210px;
+      backdrop-filter: blur(8px);
     `;
     document.body.appendChild(this.el);
 
@@ -64,10 +66,10 @@ export class PerformanceManager {
 
   /**
    * Updates selective dynamic shadows based on proximity to the active player/camera focus.
-   * Because our DirectionalLight shadow frustum is +/-28m, meshes beyond ~36m + radius
+   * Because our DirectionalLight shadow frustum is +/-44m, meshes beyond ~38m + radius
    * cannot appear in the shadow map—toggling castShadow off saves huge GPU vertex work!
    */
-  updateShadowCulling(focusPos, shadowRange = 36) {
+  updateShadowCulling(focusPos, shadowRange = 40) {
     let castCount = 0;
     let culledCount = 0;
     for (let i = 0; i < this.shadowManaged.length; i++) {
@@ -93,7 +95,7 @@ export class PerformanceManager {
    * Records frame timing and renderer info once per frame.
    */
   recordFrame(dt, elapsed, activeNPCs = 0) {
-    const ms = dt * 1000;
+    const ms = Math.max(0.1, dt * 1000);
     this.frameTimes.push(ms);
     if (this.frameTimes.length > this.maxSamples) this.frameTimes.shift();
 
@@ -112,15 +114,15 @@ export class PerformanceManager {
 
     window.__PERF__ = { ...this.stats };
 
-    if (this.visible && elapsed - this.lastOverlayUpdate > 0.25) {
+    if (this.visible && elapsed - this.lastOverlayUpdate > 0.22) {
       this.lastOverlayUpdate = elapsed;
+      const fpsColor = this.stats.fps >= 50 ? '#d9ff4d' : this.stats.fps >= 30 ? '#ffd23f' : '#ff3b8d';
       this.el.innerHTML =
-        `<b style="color:#d8a85a">CHROME FRONTIER PERF</b><br>` +
-        `FPS: <b>${this.stats.fps}</b> (${this.stats.frameMs} ms)<br>` +
-        `Draw Calls: <b>${this.stats.drawCalls}</b><br>` +
-        `Triangles: <b>${(this.stats.triangles / 1000).toFixed(1)}k</b><br>` +
-        `Active NPCs: <b>${this.stats.activeNPCs}</b>/8<br>` +
-        `Shadows: <b>${this.stats.shadowCastCount}</b> on / ${this.stats.shadowCulledCount} culled`;
+        `<b style="color:#d9ff4d;letter-spacing:0.12em">CHROME FRONTIER PERF</b><br>` +
+        `FPS: <b style="color:${fpsColor}">${this.stats.fps}</b> (${this.stats.frameMs} ms)<br>` +
+        `Draw Calls: <b>${this.stats.drawCalls}</b> · Tris: <b>${(this.stats.triangles / 1000).toFixed(1)}k</b><br>` +
+        `Geo / Tex: <b>${this.stats.geometries}</b> / <b>${this.stats.textures}</b><br>` +
+        `NPCs: <b>${this.stats.activeNPCs}</b> · Shadows: <b>${this.stats.shadowCastCount}</b>/${this.stats.shadowCulledCount}`;
     }
   }
 }

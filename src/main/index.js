@@ -26,8 +26,7 @@ import { getTerrainHeight, getRegionName } from '../world/terrain.js';
 import { buildWorld, loadGeologyAssets } from '../world/buildWorld.js';
 import { createPorchBay, createMullionedWindow, createWesternParapet } from '../world/modularArchitectureKit.js';
 import { createPlayerCharacter, createChromeHorse, createChromeNPC } from '../characters/buildCharacters.js';
-import { applySBRPlayerMold, applySBRHorseMold } from '../characters/sbrCoutureMold.js';
-import { applyUniqueGunslingerDesign } from '../characters/uniqueGunslinger.js';
+import { applySBRHorseMold } from '../characters/sbrCoutureMold.js';
 import { createMechanicalHound } from '../characters/buildMechanicalHound.js';
 import { QUESTS, NPC_SPECS } from '../data/npcsAndQuests.js';
 import { FrontierAudio } from '../audio/soundscape.js';
@@ -52,6 +51,7 @@ const elQuestStage = document.getElementById('quest-stage');
 const elQuestTitle = document.getElementById('quest-title');
 const elQuestObj = document.getElementById('quest-objective');
 const elObjDist = document.getElementById('objective-dist');
+const elCompassArrow = document.getElementById('compass-arrow');
 const elMountStatus = document.getElementById('mount-status');
 const elRelicCounter = document.getElementById('relic-counter');
 const elHudCoords = document.getElementById('hud-coords');
@@ -75,6 +75,12 @@ const elStyleLabel = document.getElementById('style-label');
 const elStyleCombo = document.getElementById('style-combo');
 const elVitalHpFill = document.getElementById('vital-hp-fill');
 const elVitalSpinFill = document.getElementById('vital-spin-fill');
+const elVitalStaminaFill = document.getElementById('vital-stamina-fill');
+const elSpinReadyTag = document.getElementById('spin-ready-tag');
+const elDockTusk = document.getElementById('dock-tusk');
+const elPipelineHud = document.getElementById('pipeline-hud');
+const elPipelineCards = document.getElementById('pipeline-cards');
+const elPipelineHdriName = document.getElementById('pipeline-hdri-name');
 
 const dlgOverlay = document.getElementById('dialogue-overlay');
 const dlgSpeaker = document.getElementById('dlg-speaker');
@@ -112,9 +118,10 @@ let burningEffigy = null;
 let horizonWorld = null;
 let focusScanner = null;
 let microActions = null;
-let sbrPlayerMold = null;
 let sbrHorseMold = null;
-let uniqueGunslinger = null;
+let pipeOrbitPaused = false;
+let pipeOrbitAngle = 0;
+let introWindTriggered = false;
 let clayMode = false;
 const clayOverrideMat = new THREE.MeshStandardMaterial({ color: 0x9ea2a8, roughness: 0.72, metalness: 0.08 });
 let tripLevel = 0; // 0 = CONTROLLED CINEMA (default — surges on combat/parry!), 1 = TRIP // PRISM, 2 = TRIP // MELT
@@ -167,16 +174,17 @@ composer.addPass(bloomPass);
 // RGB prism smearing + liquid breathing warp + ghostly double-exposure echo + golden halation!
 const FrontierGradeShader = {
   uniforms: {
-    tDiffuse:   { value: null },
-    uTime:      { value: 0 },
-    uPoseFlash: { value: 0 },
-    uShiftPulse:{ value: 0 },
-    uArakiAmt:  { value: 0.35 },
-    uTripLevel: { value: 0.0 },
-    uInkAmt:    { value: 0.0 },
-    uBeat:      { value: 0.0 },
-    uAccentCol: { value: new THREE.Color(0xff3b8d) },
-    uResolution:{ value: new THREE.Vector2(window.innerWidth, window.innerHeight) },
+    tDiffuse:     { value: null },
+    uTime:        { value: 0 },
+    uPoseFlash:   { value: 0 },
+    uShiftPulse:  { value: 0 },
+    uArakiAmt:    { value: 0.35 },
+    uTripLevel:   { value: 0.0 },
+    uInkAmt:      { value: 0.0 },
+    uBeat:        { value: 0.0 },
+    uImpactLines: { value: 0.0 },
+    uAccentCol:   { value: new THREE.Color(0xff3b8d) },
+    uResolution:  { value: new THREE.Vector2(window.innerWidth, window.innerHeight) },
   },
   vertexShader: `
     varying vec2 vUv;
@@ -194,6 +202,7 @@ const FrontierGradeShader = {
     uniform float uTripLevel;
     uniform float uInkAmt;
     uniform float uBeat;
+    uniform float uImpactLines;
     uniform vec3 uAccentCol;
     uniform vec2 uResolution;
     varying vec2 vUv;
@@ -249,6 +258,18 @@ const FrontierGradeShader = {
 
       // Subtle impact-only chromatic flash on Perfect Parry / Break / TUSK / Color Shift!
       col = mix(col, mix(uAccentCol, vec3(1.0) - col, 0.18), clamp(uShiftPulse * 0.20, 0.0, 0.24));
+
+      // 7. Peripheral Manga Impact Speedlines (Color Shift / Parry / TUSK / Pose)
+      if (uImpactLines > 0.02) {
+        float ang = atan(centered.y, centered.x);
+        float streak = pow(max(0.0, sin(ang * 44.0 + uTime * 22.0) * sin(ang * 19.0 - uTime * 11.0)), 3.0);
+        float radialMask = smoothstep(0.32, 0.78, dist);
+        col += mix(vec3(1.0, 0.96, 0.85), uAccentCol, 0.55) * streak * radialMask * uImpactLines * 0.42;
+      }
+
+      // 8. Fine 35mm Organic Film Grain
+      float grain = fract(sin(dot(vUv * uResolution + fract(uTime * 17.3) * 100.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+      col += grain * 0.022;
 
       // Filmic S-curve + soft comfortable cinema vignette
       col = mix(col, col * col * (3.0 - 2.0 * clamp(col, 0.0, 1.0)), 0.10);
@@ -364,37 +385,62 @@ window.addEventListener('keydown', (e) => {
       showToast(on ? '▦ ON' : '▦ OFF');
     }
   } else if (e.code === 'KeyY' && !e.repeat) {
-    clayMode = !clayMode;
-    scene.traverse((obj) => {
-      if (!obj.isMesh || obj === atmosphere.skyDome) return;
-      if (obj.material && obj.material.isShaderMaterial && !obj.castShadow) return;
-      if (clayMode) {
-        if (obj.userData._origMat === undefined) obj.userData._origMat = obj.material;
-        obj.material = clayOverrideMat;
-      } else if (obj.userData._origMat !== undefined) {
-        obj.material = obj.userData._origMat;
-        delete obj.userData._origMat;
-      }
-    });
-    showMangaCallout(clayMode ? 'CLAY MOLD!' : 'FULL PBR', clayMode ? '#d8dce2' : '#d9ff4d');
-    showToast(clayMode ? '◐ CLAY MOLD' : '◐ FULL PBR');
+    toggleClayMode();
   } else if (state.mode === 'playing' && e.code === 'Tab' && !e.repeat) {
     e.preventDefault();
-    if (focusScanner && player) {
-      const mNow = atmosphere.getCurrentMood();
-      focusScanner.trigger(
-        player.mesh.position,
-        combatDirector ? combatDirector.enemies : [],
-        new THREE.Color(mNow.accentHex || '#28e6ff').getHex()
-      );
-      shiftPulse = Math.max(shiftPulse, 0.42);
-      audio.playChime(1046.5, 0.55);
-      audio.playChime(523.25, 0.65);
-      showMangaCallout('FOCUS!', '#28e6ff');
-      showToast('HORIZON FOCUS // SCANNING SECTOR');
-    }
+    triggerHorizonFocus();
   }
 });
+
+function toggleClayMode() {
+  clayMode = !clayMode;
+  scene.traverse((obj) => {
+    if (!obj.isMesh || obj === atmosphere.skyDome) return;
+    if (obj.material && obj.material.isShaderMaterial && !obj.castShadow) return;
+    if (clayMode) {
+      if (obj.userData._origMat === undefined) obj.userData._origMat = obj.material;
+      obj.material = clayOverrideMat;
+    } else if (obj.userData._origMat !== undefined) {
+      obj.material = obj.userData._origMat;
+      delete obj.userData._origMat;
+    }
+  });
+  const btnPipeClay = document.getElementById('btn-pipe-clay');
+  if (btnPipeClay) btnPipeClay.classList.toggle('is-active', clayMode);
+  showMangaCallout(clayMode ? 'CLAY MOLD!' : 'FULL PBR', clayMode ? '#d8dce2' : '#d9ff4d');
+  showToast(clayMode ? '◐ CLAY MOLD' : '◐ FULL PBR');
+}
+
+function triggerHorizonFocus() {
+  if (!focusScanner || !player || !horse) return;
+  const originPos = state.isRiding ? horse.mesh.position : player.mesh.position;
+  const mNow = atmosphere.getCurrentMood();
+  const poiTargets = [];
+  if (world?.collectibles) {
+    for (const c of world.collectibles) {
+      if (!c.collected && c.mesh) poiTargets.push({ mesh: c.mesh, yOff: 1.6, isDone: () => c.collected });
+    }
+  }
+  if (world?.anomalies) {
+    for (const a of world.anomalies) {
+      if (!a.inspected && a.mesh) poiTargets.push({ mesh: a.mesh, yOff: 2.0, isDone: () => a.inspected });
+    }
+  }
+  if (world?.beacon && world.beacon.visible) {
+    poiTargets.push({ mesh: world.beacon, yOff: 3.4, isDone: () => !world.beacon.visible });
+  }
+  focusScanner.trigger(
+    originPos,
+    combatDirector ? combatDirector.enemies : [],
+    poiTargets,
+    new THREE.Color(mNow.accentHex || '#28e6ff').getHex()
+  );
+  shiftPulse = Math.max(shiftPulse, 0.42);
+  audio.playChime(1046.5, 0.55);
+  audio.playChime(523.25, 0.65);
+  showMangaCallout('FOCUS!', '#28e6ff');
+  showToast('HORIZON FOCUS // SCANNING SECTOR');
+}
 
 // --- Async Initialization: CC0 Desert HDRI + PBR Materials + GLB Hero Assets + World Life ---
 let world, worldLife, frontierVfx, combatVfx, combatDirector, player, horse, npcs = [], hounds = [];
@@ -434,13 +480,26 @@ function updateQuestHUD() {
   if (!world) return;
   const q = QUESTS[Math.min(state.questStep, QUESTS.length - 1)];
   elQuestStage.textContent = q.stage.replace(/\s+/g, '');
+  if (elQuestTitle) elQuestTitle.textContent = q.objective.toUpperCase();
   if (elMountStatus) {
     elMountStatus.style.borderColor = state.isRiding ? 'rgba(217, 255, 77, 0.85)' : 'rgba(255, 255, 255, 0.18)';
     elMountStatus.style.color = state.isRiding ? '#d9ff4d' : 'rgba(255, 255, 255, 0.82)';
+    elMountStatus.classList.toggle('is-active', state.isRiding);
+    elMountStatus.classList.toggle('is-ready', state.horseUnlocked && !state.isRiding);
+  }
+  if (elDockTusk && combatDirector) {
+    elDockTusk.classList.toggle('is-ready', combatDirector.spin >= 65);
   }
   elRelicCounter.textContent = `✦ ${state.relicCount}`;
-  // Hide unnatural vertical blue laser beacon — Guiding Wind [G] & clean HUD distance guide the player naturally!
-  world.beacon.visible = false;
+  if (world.beacon) {
+    if (q.targetPos) {
+      const by = world.physics.getSupportHeight(q.targetPos.x, q.targetPos.z, 10, 20);
+      world.beacon.position.set(q.targetPos.x, by + 2.8, q.targetPos.z);
+      world.beacon.visible = true;
+    } else {
+      world.beacon.visible = false;
+    }
+  }
 }
 
 async function initEngine() {
@@ -458,71 +517,243 @@ async function initEngine() {
 
   if (BENCHMARK_MODE === 'pipeline') {
     // === ZERO-BUDGET CC0 ASSET PIPELINE PREVIEW (?benchmark=pipeline) ===
-    // Displays fetched Poly Haven HDRI, 3x 4K PBR Material Spheres, and 2x Photorealistic Props!
+    // Displays fetched pipeline_preview assets when present, or verified repository CC0 HDRI/PBR/GLB fallbacks!
     const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+    const { DRACOLoader } = await import('three/addons/loaders/DRACOLoader.js');
     const { RGBELoader } = await import('three/addons/loaders/RGBELoader.js');
+    const pipeDraco = new DRACOLoader();
+    pipeDraco.setDecoderPath('./draco/');
+    const gl = new GLTFLoader();
+    gl.setDRACOLoader(pipeDraco);
+
     const benchGrp = new THREE.Group();
     scene.add(benchGrp);
 
-    // Load fetched Poly Haven rogland_sunset 2K HDRI for global illumination & reflections
-    const rgbe = new RGBELoader();
-    rgbe.load('./assets/pipeline_preview/hdris/rogland_sunset_2k.hdr', (hdr) => {
-      hdr.mapping = THREE.EquirectangularReflectionMapping;
-      const pmrem = new THREE.PMREMGenerator(renderer);
-      const envMap = pmrem.fromEquirectangular(hdr).texture;
-      scene.environment = envMap;
-      scene.background = hdr;
-      scene.backgroundBlurriness = 0.08;
-      pmrem.dispose();
-    });
+    if (elPipelineHud) elPipelineHud.style.display = 'flex';
+    const cardEls = {};
+    const updateCard = (id, name, badge, ok = true) => {
+      if (!elPipelineCards) return;
+      if (!cardEls[id]) {
+        const row = document.createElement('div');
+        row.className = 'pipe-item';
+        row.innerHTML = `<span class="pipe-item-name"></span><span class="pipe-item-meta"></span>`;
+        elPipelineCards.appendChild(row);
+        cardEls[id] = {
+          nameEl: row.querySelector('.pipe-item-name'),
+          metaEl: row.querySelector('.pipe-item-meta'),
+        };
+      }
+      cardEls[id].nameEl.textContent = name;
+      cardEls[id].metaEl.textContent = badge;
+      cardEls[id].metaEl.className = `pipe-item-meta ${ok ? 'pipe-badge-ok' : 'pipe-badge-fb'}`;
+    };
 
-    // Ground plane
+    const rgbe = new RGBELoader();
+    const hdriCatalog = [
+      { id: 'rogland_sunset_2k', label: 'ROGLAND SUNSET 2K (FETCHED)', url: './assets/pipeline_preview/hdris/rogland_sunset_2k.hdr', fetched: true },
+      { id: 'rogland_overcast_2k', label: 'ROGLAND OVERCAST 2K (LIB)', url: './assets/library/materials/rogland_overcast_2k.hdr', fetched: false },
+      { id: 'goegap_2k', label: 'GOEGAP DESERT 2K (LIB)', url: './assets/hdri/goegap_2k.hdr', fetched: false },
+    ];
+    let activeHdriIdx = 0;
+    let activeEnvMap = null;
+    const applyPipeHDRI = (idx) => {
+      const spec = hdriCatalog[idx % hdriCatalog.length];
+      if (elPipelineHdriName) elPipelineHdriName.textContent = `HDRI: ${spec.label}`;
+      rgbe.load(
+        spec.url,
+        (hdr) => {
+          hdr.mapping = THREE.EquirectangularReflectionMapping;
+          const pmrem = new THREE.PMREMGenerator(renderer);
+          const envMap = pmrem.fromEquirectangular(hdr).texture;
+          if (activeEnvMap) activeEnvMap.dispose();
+          activeEnvMap = envMap;
+          scene.environment = envMap;
+          scene.background = hdr;
+          scene.backgroundBlurriness = 0.08;
+          pmrem.dispose();
+          updateCard('hdri', spec.label.split(' (')[0], spec.fetched ? '2K HDRI OK' : 'LIB FALLBACK', spec.fetched);
+        },
+        undefined,
+        () => {
+          // Fetched preview HDRI missing -> cascade cleanly to repository CC0 HDRI
+          if (idx + 1 < hdriCatalog.length) {
+            activeHdriIdx = idx + 1;
+            applyPipeHDRI(activeHdriIdx);
+          } else {
+            updateCard('hdri', 'Desert IBL', 'BUILTIN IBL', false);
+          }
+        }
+      );
+    };
+    updateCard('hdri', 'HDRI Environment', 'LOADING...', false);
+    applyPipeHDRI(0);
+
+    // Turntable ground plinth
     const floor = new THREE.Mesh(
       new THREE.CircleGeometry(18, 48),
-      new THREE.MeshStandardMaterial({ color: 0x3b3632, roughness: 0.9, metalness: 0.05 })
+      new THREE.MeshStandardMaterial({ color: 0x3b3632, roughness: 0.88, metalness: 0.08 })
     );
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     benchGrp.add(floor);
 
-    // 3 Fetched 4K PBR Material Preview Spheres (Poly Haven + ambientCG!)
+    // 3 PBR Material Preview Spheres with primary pipeline_preview + verified library fallback textures
     const texLoader = new THREE.TextureLoader();
     const matDefs = [
-      { label: 'Weathered Timber', x: -3.2, diff: './assets/pipeline_preview/textures/weathered_peeling_timber/diff.jpg', nor: './assets/pipeline_preview/textures/weathered_peeling_timber/nor.jpg', rough: './assets/pipeline_preview/textures/weathered_peeling_timber/rough.jpg' },
-      { label: 'Concrete 044D',    x:  0.0, diff: './assets/pipeline_preview/textures/Concrete044D/Concrete044D_4K-JPG_Color.jpg', nor: './assets/pipeline_preview/textures/Concrete044D/Concrete044D_4K-JPG_NormalGL.jpg', rough: './assets/pipeline_preview/textures/Concrete044D/Concrete044D_4K-JPG_Roughness.jpg' },
-      { label: 'Rust 009',         x:  3.2, diff: './assets/pipeline_preview/textures/Rust009/Rust009_4K-JPG_Color.jpg', nor: './assets/pipeline_preview/textures/Rust009/Rust009_4K-JPG_NormalGL.jpg', rough: './assets/pipeline_preview/textures/Rust009/Rust009_4K-JPG_Roughness.jpg', metal: 0.65 },
+      {
+        id: 'mat_timber',
+        label: 'Weathered Timber',
+        fbLabel: 'Peeling Planks (Lib)',
+        x: -3.2,
+        diff: './assets/pipeline_preview/textures/weathered_peeling_timber/diff.jpg',
+        nor: './assets/pipeline_preview/textures/weathered_peeling_timber/nor.jpg',
+        rough: './assets/pipeline_preview/textures/weathered_peeling_timber/rough.jpg',
+        fbDiff: './assets/library/materials/peeling_painted_planks/diff.jpg',
+        fbNor: './assets/library/materials/peeling_painted_planks/nor.jpg',
+        fbRough: './assets/library/materials/peeling_painted_planks/rough.jpg',
+      },
+      {
+        id: 'mat_concrete',
+        label: 'Concrete 044D',
+        fbLabel: 'Cracked Concrete (Lib)',
+        x: 0.0,
+        diff: './assets/pipeline_preview/textures/Concrete044D/Concrete044D_2K-JPG_Color.jpg',
+        nor: './assets/pipeline_preview/textures/Concrete044D/Concrete044D_2K-JPG_NormalGL.jpg',
+        rough: './assets/pipeline_preview/textures/Concrete044D/Concrete044D_2K-JPG_Roughness.jpg',
+        fbDiff: './assets/library/materials/cracked_concrete_wall/diff.jpg',
+        fbNor: './assets/library/materials/cracked_concrete_wall/nor_gl.jpg',
+        fbRough: './assets/library/materials/cracked_concrete_wall/rough.jpg',
+      },
+      {
+        id: 'mat_rust',
+        label: 'Rust 009',
+        fbLabel: 'Rusty Metal 03 (Lib)',
+        x: 3.2,
+        metal: 0.65,
+        diff: './assets/pipeline_preview/textures/Rust009/Rust009_2K-JPG_Color.jpg',
+        nor: './assets/pipeline_preview/textures/Rust009/Rust009_2K-JPG_NormalGL.jpg',
+        rough: './assets/pipeline_preview/textures/Rust009/Rust009_2K-JPG_Roughness.jpg',
+        fbDiff: './assets/library/materials/rusty_metal_03/diff.jpg',
+        fbNor: './assets/library/materials/rusty_metal_03/nor_gl.jpg',
+        fbRough: './assets/library/materials/rusty_metal_03/rough.jpg',
+      },
     ];
     for (const md of matDefs) {
-      const mMap = texLoader.load(md.diff); mMap.colorSpace = THREE.SRGBColorSpace;
-      const mNor = texLoader.load(md.nor);
-      const mRgh = texLoader.load(md.rough);
-      const sph = new THREE.Mesh(
-        new THREE.SphereGeometry(0.95, 48, 36),
-        new THREE.MeshStandardMaterial({ map: mMap, normalMap: mNor, roughnessMap: mRgh, metalness: md.metal || 0.08, roughness: 1.0 })
-      );
+      updateCard(md.id, md.label, 'LOADING...', false);
+      const sphMat = new THREE.MeshStandardMaterial({ metalness: md.metal || 0.08, roughness: 1.0 });
+      const loadMap = (primaryUrl, fallbackUrl, slot, isColor) => {
+        const tex = texLoader.load(
+          primaryUrl,
+          () => {
+            if (slot === 'map') updateCard(md.id, md.label, '2K PBR OK', true);
+          },
+          undefined,
+          () => {
+            const fbTex = texLoader.load(fallbackUrl, () => {
+              if (slot === 'map') updateCard(md.id, md.fbLabel, 'LIB FALLBACK', false);
+            });
+            if (isColor) fbTex.colorSpace = THREE.SRGBColorSpace;
+            sphMat[slot] = fbTex;
+            sphMat.needsUpdate = true;
+          }
+        );
+        if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
+        sphMat[slot] = tex;
+      };
+      loadMap(md.diff, md.fbDiff, 'map', true);
+      loadMap(md.nor, md.fbNor, 'normalMap', false);
+      loadMap(md.rough, md.fbRough, 'roughnessMap', false);
+
+      const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.68, 0.36, 20), mats.darkGunmetal);
+      ped.position.set(md.x, 0.18, -1.8);
+      ped.castShadow = true; ped.receiveShadow = true;
+      benchGrp.add(ped);
+
+      const sph = new THREE.Mesh(new THREE.SphereGeometry(0.95, 48, 36), sphMat);
       sph.position.set(md.x, 1.35, -1.8);
       sph.castShadow = true; sph.receiveShadow = true;
       benchGrp.add(sph);
     }
 
-    // 2 Fetched Photorealistic Props (grounded via Box3 bottom-center!)
-    const gl = new GLTFLoader();
+    // 2 Photorealistic Props (primary pipeline_preview with verified Draco GLB / GLTF repository fallbacks)
     const propDefs = [
-      { url: './assets/pipeline_preview/models/bench_vice_01/bench_vice_01_2k.gltf', x: -1.8, z: 1.8, targetH: 0.85 },
-      { url: './assets/pipeline_preview/models/steel_frame_shelves_01/steel_frame_shelves_01_2k.gltf', x: 2.2, z: 1.4, targetH: 2.1 },
+      {
+        id: 'prop_vice',
+        label: 'Bench Vice 01',
+        url: './assets/pipeline_preview/models/bench_vice_01/bench_vice_01_2k.gltf',
+        fbLabel: 'Compressor LOD1 (Lib)',
+        fbUrl: './assets/library/machinery/old_military_compressor_lod1.glb',
+        x: -1.8, z: 1.8, targetH: 0.85, fbTargetH: 1.45,
+      },
+      {
+        id: 'prop_shelves',
+        label: 'Steel Shelves 01',
+        url: './assets/pipeline_preview/models/steel_frame_shelves_01/steel_frame_shelves_01_2k.gltf',
+        fbLabel: 'Tool Chest 1K (Lib)',
+        fbUrl: './assets/library/props/metal_tool_chest/metal_tool_chest_1k.gltf',
+        x: 2.2, z: 1.4, targetH: 2.1, fbTargetH: 1.15,
+      },
     ];
-    for (const pd of propDefs) {
-      gl.load(pd.url, (gltf) => {
-        const m = gltf.scene;
-        const b = new THREE.Box3().setFromObject(m);
-        const s = new THREE.Vector3(); b.getSize(s);
-        m.scale.setScalar(pd.targetH / Math.max(0.05, s.y));
-        const b2 = new THREE.Box3().setFromObject(m);
-        m.position.set(pd.x, -b2.min.y, pd.z);
-        m.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
-        benchGrp.add(m);
+    const mountPipeModel = (gltf, pd, targetHeight) => {
+      const root = gltf.scene;
+      root.traverse((c) => {
+        if (!c.isMesh) return;
+        c.castShadow = true;
+        c.receiveShadow = true;
+        const mList = Array.isArray(c.material) ? c.material : [c.material];
+        for (const m of mList) {
+          if (m && typeof m.roughness === 'number' && m.roughness < 0.06) m.roughness = 0.06;
+          if (m && typeof m.transmission === 'number' && m.transmission > 0) {
+            m.transmission = 0; m.transparent = true; m.opacity = 0.45;
+          }
+        }
       });
+      root.updateMatrixWorld(true);
+      const b = new THREE.Box3().setFromObject(root);
+      const s = new THREE.Vector3(); b.getSize(s);
+      const c = new THREE.Vector3(); b.getCenter(c);
+      const sc = targetHeight / Math.max(0.05, s.y);
+      const wrap = new THREE.Group();
+      root.scale.setScalar(sc);
+      root.position.set(-c.x * sc, -b.min.y * sc, -c.z * sc);
+      wrap.add(root);
+      wrap.position.set(pd.x, 0, pd.z);
+      benchGrp.add(wrap);
+    };
+    for (const pd of propDefs) {
+      updateCard(pd.id, pd.label, 'LOADING...', false);
+      gl.load(
+        pd.url,
+        (gltf) => {
+          mountPipeModel(gltf, pd, pd.targetH);
+          updateCard(pd.id, pd.label, '2K GLTF OK', true);
+        },
+        undefined,
+        () => {
+          gl.load(
+            pd.fbUrl,
+            (fbGltf) => {
+              mountPipeModel(fbGltf, pd, pd.fbTargetH);
+              updateCard(pd.id, pd.fbLabel, 'LIB FALLBACK', false);
+            },
+            undefined,
+            () => updateCard(pd.id, pd.label, 'LOAD ERR', false)
+          );
+        }
+      );
     }
+
+    document.getElementById('btn-pipe-hdri')?.addEventListener('click', () => {
+      activeHdriIdx = (activeHdriIdx + 1) % hdriCatalog.length;
+      if (hdriCatalog[activeHdriIdx].fetched) activeHdriIdx = 1;
+      applyPipeHDRI(activeHdriIdx);
+    });
+    const btnPipeOrbit = document.getElementById('btn-pipe-orbit');
+    btnPipeOrbit?.addEventListener('click', () => {
+      pipeOrbitPaused = !pipeOrbitPaused;
+      btnPipeOrbit.textContent = pipeOrbitPaused ? 'RESUME ORBIT' : 'PAUSE ORBIT';
+    });
+    document.getElementById('btn-pipe-clay')?.addEventListener('click', () => toggleClayMode());
 
     loadingFill.style.width = '100%';
     loadingScreen.classList.remove('active');
@@ -724,12 +955,14 @@ async function initEngine() {
   }
 
   // === FULL PLAYABLE WORLD ===
-  world = await buildWorld(scene, mats, state.quality, perf);
+  world = await buildWorld(scene, mats, state.quality, perf, (p) => {
+    loadingFill.style.width = `${Math.round(45 + p * 35)}%`;
+  });
   worldLife = createWorldLife(scene, state.quality);
   frontierVfx = createFrontierVfx(scene, sunPos);
   goldRushWorld = buildGoldRushAndSpiritWorld(scene, world.physics);
   goldRushWorld.syncMood(atmosphere.getCurrentMood());
-  burningEffigy = buildBurningHorseEffigy(scene, mats, { x: 13.8, z: 12.6 }, world.physics);
+  burningEffigy = buildBurningHorseEffigy(scene, mats, { x: 9.6, z: 23.5 }, world.physics);
   horizonWorld = buildHorizonWorld(scene, mats);
   horizonWorld.syncMood(atmosphere.getCurrentMood());
   focusScanner = createFocusScanner(scene);
@@ -743,7 +976,7 @@ async function initEngine() {
     onColorShiftPulse: (amt) => { shiftPulse = Math.max(shiftPulse, amt); },
     onCameraShake: (amt, type) => { camRumble.trigger(clock.elapsedTime, amt, type); },
   });
-  loadingFill.style.width = '80%';
+  loadingFill.style.width = '82%';
 
   // Load Mixamo Skeletal Chrome Gunslinger & Sculpted Galloping Chrome Horse
   player = await createPlayerCharacter(mats);
@@ -754,6 +987,7 @@ async function initEngine() {
   microActions = createMicroActionsController(player.mesh);
 
   horse = await createChromeHorse(mats);
+  sbrHorseMold = applySBRHorseMold(horse.mesh, mats);
   const hx0 = 34.0, hz0 = -14.0;
   horse.mesh.position.set(hx0, world.physics.getSupportHeight(hx0, hz0, 5, 10), hz0);
   horse.mesh.rotation.y = -Math.PI * 0.68;
@@ -786,23 +1020,28 @@ async function initEngine() {
   mats.mirrorChrome.envMap = cubeRT.texture;
   mats.mirrorChrome.needsUpdate = true;
 
-  // Spawn 3 Articulated Mechanical Frontier Duelists (2 IRONHOUND + 1 Boss D4C // MERCURY ALPHA!)
-  const hound1 = createMechanicalHound(mats, { x: 5.2, z: -8.2, patrolRadius: 5.5 });
-  hound1.mesh.position.y = world.physics.getSupportHeight(5.2, -8.2, 4, 8);
+  // Friendly Town Sentinel Hound (patrols Plaza calmly; reacts to [1] Wave)
+  const townHound = createMechanicalHound(mats, { x: 6.0, z: -18.5, patrolRadius: 3.5 });
+  townHound.mesh.position.y = world.physics.getSupportHeight(6.0, -18.5, 4, 8);
+  scene.add(townHound.mesh);
+
+  // 3 Hostile Mechanical Frontier Duelists stationed along landmark approaches ([T] summons full duel wave anytime)
+  const hound1 = createMechanicalHound(mats, { x: 63.0, z: 31.0, patrolRadius: 6.5 });
+  hound1.mesh.position.y = world.physics.getSupportHeight(63.0, 31.0, 4, 8);
   scene.add(hound1.mesh);
-  const hound2 = createMechanicalHound(mats, { x: -6.4, z: -7.6, patrolRadius: 6.0 });
-  hound2.mesh.position.y = world.physics.getSupportHeight(-6.4, -7.6, 4, 8);
+  const hound2 = createMechanicalHound(mats, { x: -12.0, z: -57.0, patrolRadius: 6.5 });
+  hound2.mesh.position.y = world.physics.getSupportHeight(-12.0, -57.0, 4, 8);
   scene.add(hound2.mesh);
-  const bossHound = createMechanicalHound(mats, { x: 0.4, z: -13.2, patrolRadius: 7.0 });
+  const bossHound = createMechanicalHound(mats, { x: -36.0, z: -70.0, patrolRadius: 7.5 });
   bossHound.mesh.scale.setScalar(1.38);
-  bossHound.mesh.position.y = world.physics.getSupportHeight(0.4, -13.2, 4, 8);
+  bossHound.mesh.position.y = world.physics.getSupportHeight(-36.0, -70.0, 4, 8);
   scene.add(bossHound.mesh);
-  hounds.push(hound1, hound2, bossHound);
+  hounds.push(townHound, hound1, hound2, bossHound);
 
   if (combatDirector) {
-    combatDirector.registerEnemy(hound1, { name: 'REDROCK BANDIT', maxHp: 110, maxPosture: 90 });
-    combatDirector.registerEnemy(hound2, { name: 'GILDED OUTLAW', maxHp: 110, maxPosture: 90 });
-    combatDirector.registerEnemy(bossHound, { name: 'EL DORADO // GOLD BARON', isBoss: true, maxHp: 240, maxPosture: 130 });
+    combatDirector.registerEnemy(hound1, { name: 'SULPHUR STALKER', maxHp: 115, maxPosture: 90, baseScale: 1.0 });
+    combatDirector.registerEnemy(hound2, { name: 'CANYON INTERCEPTOR', maxHp: 115, maxPosture: 90, baseScale: 1.0 });
+    combatDirector.registerEnemy(bossHound, { name: 'EL DORADO // GOLD BARON', isBoss: true, maxHp: 240, maxPosture: 130, baseScale: 1.38 });
   }
 
   // Re-apply initial lighting mood now that all town practical lamps & interiors exist
@@ -989,14 +1228,16 @@ function handleGuidingWind() {
 }
 
 function fireGoldenSpin() {
-  if (!frontierVfx || !world || !player || shotCooldown > 0 || state.isRiding) return;
+  if (!frontierVfx || !world || !player || !horse || shotCooldown > 0) return;
   shotCooldown = 0.34;
   player.triggerAction('DRAW_AIM', 0.55);
-  const origin = player.mesh.position.clone().add(new THREE.Vector3(0, 1.55, 0));
+  const actorPos = (state.isRiding ? horse.mesh : player.mesh).position;
+  const origin = actorPos.clone();
+  origin.y += state.isRiding ? 2.15 : 1.55;
   const dir = new THREE.Vector3();
   camera.getWorldDirection(dir);
   // Subtle homing assist toward nearest active enemy for effortless Steel Ball Run curve shots!
-  const aimTarget = combatDirector ? combatDirector.getActiveTarget(player.mesh.position) : null;
+  const aimTarget = combatDirector ? combatDirector.getActiveTarget(actorPos) : null;
   if (aimTarget) {
     const toE = aimTarget.obj.mesh.position.clone().add(new THREE.Vector3(0, 0.9, 0)).sub(origin).normalize();
     if (toE.dot(dir) > 0.35) dir.copy(toE);
@@ -1006,18 +1247,22 @@ function fireGoldenSpin() {
   camRumble.trigger(clock.elapsedTime, 0.38, 'pulse');
   poseFlash = Math.max(poseFlash, 0.45);
   const enemyTargets = combatDirector
-    ? combatDirector.enemies.filter((e) => !e.dead).map((e) => ({
+    ? combatDirector.enemies.filter((e) => !e.dead && e.state !== 'DYING').map((e) => ({
       id: e.id,
       mesh: e.obj.mesh,
       radius: e.isBoss ? 1.85 : 1.35,
-      onHit: () => {
-        combatDirector.applySpinShotHit(e, dir);
+      onHit: (isRicochetHit) => {
+        combatDirector.applySpinShotHit(e, dir, isRicochetHit);
         return null;
       },
     }))
     : [];
   const allTargets = [...(world.shootables || []), ...enemyTargets];
-  frontierVfx.spawnGoldenSpinShot(origin, dir, allTargets, (target, msg) => {
+  frontierVfx.spawnGoldenSpinShot(origin, dir, allTargets, (target, msg, isRicochet) => {
+    if (isRicochet) {
+      audio.playRicochet();
+      showMangaCallout('RICOCHET!', '#28e6ff');
+    }
     audio.playChime(target.id === 'belfry_bell' ? 523.25 : 1046.5, 0.42);
     camRumble.trigger(clock.elapsedTime, 0.65, 'land');
     poseFlash = 0.85;
@@ -1028,9 +1273,10 @@ function fireGoldenSpin() {
 renderer.domElement.addEventListener('mousedown', (e) => {
   if (state.mode !== 'playing') return;
   audio.init();
-  if (e.button === 0 && !state.isRiding && combatDirector) {
+  if (e.button === 0 && combatDirector && player && horse) {
     const mood = atmosphere.getCurrentMood();
-    combatDirector.triggerAttack(player, camera, mood.accentHex, mood.secondaryHex);
+    const actorMesh = state.isRiding ? horse.mesh : player.mesh;
+    combatDirector.triggerAttack(actorMesh, player, camera, mood.accentHex, mood.secondaryHex, state.isRiding);
   } else if (e.button === 2 && !state.isRiding && combatDirector) {
     combatDirector.triggerParry(player);
   }
@@ -1130,24 +1376,44 @@ function tryInteract() {
   } else if (it.type === 'prop') {
     const pr = it.target;
     if (player) player.triggerAction('INTERACT', 1.1);
-    audio.playChime(pr.soundFreq || 587, 0.35);
+    if (pr.isPiano && audio.playPianoRiff) {
+      audio.playPianoRiff();
+    } else {
+      audio.playChime(pr.soundFreq || 587, 0.35);
+    }
     showToast(pr.toastMsg);
-  } else if (it.type === 'mount') {
-    if (!state.horseUnlocked) { showToast('TALK TO JEBEDIAH OR GIDEON TO UNLOCK ARGENTUM'); return; }
-    state.isRiding = true; audio.playChime(440, 0.2);
-    showToast('MOUNTED ARGENTUM — HOLD [SHIFT] TO GALLOP'); updateQuestHUD();
-  } else if (it.type === 'dismount') {
-    state.isRiding = false;
-    const dx = horse.mesh.position.x + 1.8;
-    const dz = horse.mesh.position.z;
-    player.mesh.position.set(dx, world.physics.getSupportHeight(dx, dz, horse.mesh.position.y + 1.5, 2.0), dz);
-    updateQuestHUD();
+  } else if (it.type === 'mount' || it.type === 'dismount') {
+    handleHorseAction();
   } else if (it.type === 'meridian') {
     state.questStep = 6; state.mode = 'ending';
     if (document.pointerLockElement) document.exitPointerLock();
     audio.playMeridianChord(); updateQuestHUD(); saveProgress(true);
     endingModal.style.display = 'flex';
   }
+}
+
+function triggerJoJoPose(elapsedNow = clock.elapsedTime) {
+  if (!player || state.isRiding) return;
+  player.triggerJoJoPose(2.4);
+  poseCamTimer = 2.2;
+  poseFlash = 0.95;
+  audio.playChime(659.25, 0.35);
+  audio.playChime(987.77, 0.28);
+  camRumble.trigger(elapsedNow, 0.48, 'pulse');
+  if (frontierVfx) frontierVfx.spawnDustBurst(player.mesh.position, 6, 1.25, 0xffd66b);
+  showToast('✦ GOLDEN SPIN POSE ✦');
+}
+
+const _respawnCamFwd = new THREE.Vector3();
+function triggerDuelTrial() {
+  if (!combatDirector || !player || !horse || !world) return;
+  const originPos = state.isRiding ? horse.mesh.position : player.mesh.position;
+  camera.getWorldDirection(_respawnCamFwd);
+  combatDirector.respawnWave(
+    originPos,
+    _respawnCamFwd,
+    (x, z, y, step) => world.physics.getSupportHeight(x, z, y, step)
+  );
 }
 
 // --- Menus & UI Wiring ---
@@ -1168,6 +1434,7 @@ function startGame(isContinue = false) {
   elTutorial.style.display = 'block'; setTimeout(() => { elTutorial.style.display = 'none'; }, 10000);
   state.mode = 'playing';
   introTimer = 0; // Trigger authored NSP speedField camera fly-in hand-off!
+  introWindTriggered = false;
   updateQuestHUD();
 }
 function openInventory() { state.mode = 'inventory'; if (document.pointerLockElement) document.exitPointerLock(); renderInventory(); invModal.style.display = 'flex'; }
@@ -1198,6 +1465,49 @@ document.getElementById('btn-restart').addEventListener('click', () => { localSt
 document.getElementById('btn-keep-exploring').addEventListener('click', () => { endingModal.style.display = 'none'; state.mode = 'playing'; });
 document.getElementById('btn-play-again').addEventListener('click', () => { localStorage.removeItem(SAVE_KEY); window.location.reload(); });
 
+elHudAtmos?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (state.mode === 'playing') triggerArakiColorShift(false);
+});
+elMountStatus?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (state.mode === 'playing') handleHorseAction();
+});
+elRelicCounter?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (state.mode === 'playing') openInventory();
+});
+document.querySelectorAll('.icon-dock .ico-cap[data-action]').forEach((btn) => {
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (state.mode !== 'playing') return;
+    audio.init();
+    const act = btn.dataset.action;
+    if (act === 'attack' && combatDirector && player && horse) {
+      const mNow = atmosphere.getCurrentMood();
+      const actorMesh = state.isRiding ? horse.mesh : player.mesh;
+      combatDirector.triggerAttack(actorMesh, player, camera, mNow.accentHex, mNow.secondaryHex, state.isRiding);
+    } else if (act === 'parry' && !state.isRiding && combatDirector && player) {
+      combatDirector.triggerParry(player);
+    } else if (act === 'spin') {
+      fireGoldenSpin();
+    } else if (act === 'ultimate' && !state.isRiding && combatDirector && player) {
+      combatDirector.triggerInfiniteRotation(player, () => triggerArakiColorShift(true));
+    } else if (act === 'focus') {
+      triggerHorizonFocus();
+    } else if (act === 'pose') {
+      triggerJoJoPose(clock.elapsedTime);
+    } else if (act === 'duel') {
+      triggerDuelTrial();
+    } else if (act === 'palette') {
+      triggerArakiColorShift(false);
+    } else if (act === 'score') {
+      const on = ecstasyScore.toggle();
+      showToast(on ? 'SCORE // ECSTASY OF GOLD ON' : 'SCORE // MUTED');
+    }
+  });
+});
+
 document.getElementById('sel-quality').addEventListener('change', (e) => {
   state.quality = e.target.value;
   const isHigh = state.quality === 'high';
@@ -1209,19 +1519,44 @@ document.getElementById('sel-quality').addEventListener('change', (e) => {
   showToast(`GRAPHICS SET TO ${state.quality.toUpperCase()}`);
 });
 document.getElementById('rng-camdist').addEventListener('input', (e) => { state.camDistance = parseFloat(e.target.value); });
-document.getElementById('chk-audio').addEventListener('change', (e) => { audio.setEnabled(e.target.checked); });
+document.getElementById('chk-audio').addEventListener('change', (e) => {
+  state.audioEnabled = e.target.checked;
+  audio.setEnabled(e.target.checked);
+  ecstasyScore.setEnabled(e.target.checked);
+});
+
+const _origGtaoSetSize = gtaoPass.setSize.bind(gtaoPass);
+gtaoPass.setSize = (w, h) => _origGtaoSetSize(Math.floor(w * 0.35), Math.floor(h * 0.35));
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
   composer.setSize(window.innerWidth, window.innerHeight);
-  gtaoPass.setSize(Math.floor(window.innerWidth * 0.35), Math.floor(window.innerHeight * 0.35));
   frontierGradePass.uniforms.uResolution.value.set(window.innerWidth, window.innerHeight);
 });
 
 // --- Main Loop ---
 const clock = new THREE.Clock();
+const _tmpZeroOrigin = new THREE.Vector3(0, 0, 0);
+const _tmpChimneyPos = new THREE.Vector3(18.6, 12.6, -23.2);
+const _tmpFoundryPos = new THREE.Vector3(29.8, 16.0, 15.8);
+const _tmpDlgToNpc = new THREE.Vector3();
+const _tmpDlgSide = new THREE.Vector3();
+const _tmpDlgCam = new THREE.Vector3();
+const _tmpDlgLook = new THREE.Vector3();
+const _tmpFwd = new THREE.Vector3();
+const _tmpRight = new THREE.Vector3();
+const _tmpMoveDir = new THREE.Vector3();
+const _tmpNormDir = new THREE.Vector3();
+const _tmpLookTarget = new THREE.Vector3();
+const _tmpRawCam = new THREE.Vector3();
+
+function renderAndRecord(frameDt, elapsed, activeNPCCount = 0) {
+  renderer.info.reset();
+  composer.render();
+  perf.recordFrame(frameDt, elapsed, activeNPCCount);
+}
 
 function animate() {
   requestAnimationFrame(animate);
@@ -1232,47 +1567,47 @@ function animate() {
 
   if (state.mode === 'benchmark') {
     if (BENCHMARK_MODE === 'pipeline') {
-      const a = elapsed * 0.18;
-      camera.position.set(Math.sin(a) * 8.4, 2.4, Math.cos(a) * 8.4);
+      if (!pipeOrbitPaused) pipeOrbitAngle += rawDt * 0.18;
+      camera.position.set(Math.sin(pipeOrbitAngle) * 8.4, 2.4, Math.cos(pipeOrbitAngle) * 8.4);
       camera.lookAt(0.0, 1.25, -0.2);
-      composer.render();
+      renderAndRecord(rawDt, elapsed, 0);
       return;
     }
 
     if (BENCHMARK_MODE === 'approval') {
-      if (worldLife) worldLife.update(dt, elapsed, player ? player.mesh.position : new THREE.Vector3());
+      if (worldLife) worldLife.update(dt, elapsed, player ? player.mesh.position : _tmpZeroOrigin);
       if (player) player.updateAnimation(dt, 0, true, false, 0, false, 0.55);
       if (horse) horse.updateAnimation(dt, 0);
       for (let i = 0; i < npcs.length; i++) npcs[i].obj.updateIdle(elapsed, i, player ? player.mesh.position : null);
       camera.position.set(0.0, 3.2, 10.4);
       camera.lookAt(0.0, 1.9, -2.5);
-      composer.render();
+      renderAndRecord(rawDt, elapsed, npcs.length);
       return;
     }
     if (BENCHMARK_MODE === 'worldlife' || BENCHMARK_MODE === 'curated') {
-      if (worldLife) worldLife.update(dt, elapsed, player ? player.mesh.position : new THREE.Vector3());
+      if (worldLife) worldLife.update(dt, elapsed, player ? player.mesh.position : _tmpZeroOrigin);
       if (player) player.updateAnimation(dt, 6.2, true, false, 0);
       if (horse) horse.updateAnimation(dt, 16.5);
       for (let i = 0; i < npcs.length; i++) npcs[i].obj.updateIdle(elapsed, i, player ? player.mesh.position : null);
       const a = Math.sin(elapsed * 0.22) * 0.28;
       camera.position.set(Math.sin(a) * 10.8, 3.0, Math.cos(a) * 10.8);
       camera.lookAt(0.0, 1.9, -2.5);
-      composer.render();
+      renderAndRecord(rawDt, elapsed, npcs.length);
       return;
     }
     const a = elapsed * 0.22;
     camera.position.set(1.2 + Math.sin(a) * 5.6, 2.05, 1.3 + Math.cos(a) * 5.6);
     camera.lookAt(1.2, 1.05, 1.0);
-    composer.render();
+    renderAndRecord(rawDt, elapsed, 0);
     return;
   }
 
   let activeNPCCount = 0;
   if (world) {
     for (const fn of world.animatables) fn(dt, elapsed);
-    const focusPos = state.mode === 'playing' && player
+    const focusPos = state.mode === 'playing' && player && horse
       ? (state.isRiding ? horse.mesh.position : player.mesh.position)
-      : new THREE.Vector3(0, 0, 0);
+      : _tmpZeroOrigin;
 
     // Adaptive Distance-Scaled NPC Simulation:
     //  < 45m: full 60Hz skeletal animation + patrol + shadow casting
@@ -1316,14 +1651,14 @@ function animate() {
         smokeTimer -= dt;
         if (smokeTimer <= 0) {
           smokeTimer = 0.42;
-          frontierVfx.spawnDustBurst(new THREE.Vector3(18.6, 12.6, -23.2), 1, 1.35, 0x5c5854);
-          frontierVfx.spawnDustBurst(new THREE.Vector3(29.8, 16.0, 15.8), 1, 1.65, 0xff9a44);
+          frontierVfx.spawnDustBurst(_tmpChimneyPos, 1, 1.35, 0x5c5854);
+          frontierVfx.spawnDustBurst(_tmpFoundryPos, 1, 1.65, 0xff9a44);
         }
       }
     }
     // Update Articulated Mechanical Frontier Hounds (patrol, scent-track, investigate & react to Silas!)
     for (let hi = 0; hi < hounds.length; hi++) {
-      hounds[hi].update(dt, elapsed, pPos, smoothSpeed, world.physics);
+      hounds[hi].update(dt, elapsed, focusPos, smoothSpeed, world.physics);
     }
     atmosphere.update(elapsed, focusPos);
     if (daliMoon) daliMoon.update(elapsed, focusPos, camera.position);
@@ -1337,8 +1672,6 @@ function animate() {
   const activeMoodNow = atmosphere.getCurrentMood();
   const beatPulse = ecstasyScore.getBeatPulse();
   if (burningEffigy) burningEffigy.update(dt, elapsed, beatPulse);
-  if (sbrPlayerMold) sbrPlayerMold.update(elapsed, smoothSpeed);
-  if (uniqueGunslinger) uniqueGunslinger.update(elapsed, smoothSpeed);
   if (sbrHorseMold) sbrHorseMold.update(elapsed, state.isRiding ? smoothSpeed : 0);
   if (horizonWorld) {
     const inter0 = player ? player.mesh.position : null;
@@ -1355,6 +1688,7 @@ function animate() {
   frontierGradePass.uniforms.uTripLevel.value = tripLevel;
   frontierGradePass.uniforms.uInkAmt.value = inkMode;
   frontierGradePass.uniforms.uBeat.value = beatPulse;
+  frontierGradePass.uniforms.uImpactLines.value = Math.min(1.0, Math.max(shiftPulse, poseFlash));
 
   // Poll unified Keyboard + PlayStation Gamepad input!
   input.poll(dt);
@@ -1377,23 +1711,23 @@ function animate() {
     if (activeDialogue && player) {
       const npcPos = activeDialogue.npc.obj.mesh.position;
       const pPos = player.mesh.position;
-      const toNpc = new THREE.Vector3().subVectors(npcPos, pPos).setY(0).normalize();
-      const side = new THREE.Vector3(-toNpc.z, 0, toNpc.x);
-      const dlgCam = new THREE.Vector3()
+      _tmpDlgToNpc.subVectors(npcPos, pPos).setY(0).normalize();
+      _tmpDlgSide.set(-_tmpDlgToNpc.z, 0, _tmpDlgToNpc.x);
+      _tmpDlgCam
         .copy(pPos)
-        .addScaledVector(toNpc, -2.1)
-        .addScaledVector(side, 1.35);
-      dlgCam.y = pPos.y + 1.85;
-      const dlgLook = new THREE.Vector3(
+        .addScaledVector(_tmpDlgToNpc, -2.1)
+        .addScaledVector(_tmpDlgSide, 1.35);
+      _tmpDlgCam.y = pPos.y + 1.85;
+      _tmpDlgLook.set(
         (pPos.x + npcPos.x * 2) / 3,
         npcPos.y + 1.55,
         (pPos.z + npcPos.z * 2) / 3
       );
-      camera.position.lerp(dlgCam, Math.min(1, dt * 5.5));
-      camera.lookAt(dlgLook);
+      camera.position.lerp(_tmpDlgCam, Math.min(1, dt * 5.5));
+      camera.lookAt(_tmpDlgLook);
     }
     input.clearEdges();
-    composer.render();
+    renderAndRecord(rawDt, elapsed, activeNPCCount);
     return;
   }
 
@@ -1404,7 +1738,7 @@ function animate() {
     camera.position.set(Math.sin(a) * 28, 10.5 + Math.sin(a * 0.6) * 1.5, 24 + Math.cos(a) * 16);
     camera.lookAt(0, 5.2, -4);
     input.clearEdges();
-    composer.render();
+    renderAndRecord(rawDt, elapsed, activeNPCCount);
     return;
   }
 
@@ -1427,12 +1761,11 @@ function animate() {
     if (input.consume('horseAction')) handleHorseAction();
     if (input.consume('guidingWind')) handleGuidingWind();
     if (input.consume('arakiShift')) triggerArakiColorShift(false);
-    if (input.consume('respawnWave') && combatDirector) {
-      combatDirector.respawnWave(player.mesh.position, (x, z, y, step) => world.physics.getSupportHeight(x, z, y, step));
-    }
-    if (input.consume('attack') && !state.isRiding && combatDirector) {
+    if (input.consume('respawnWave')) triggerDuelTrial();
+    if (input.consume('attack') && combatDirector) {
       const mNow = atmosphere.getCurrentMood();
-      combatDirector.triggerAttack(player, camera, mNow.accentHex, mNow.secondaryHex);
+      const actorMesh = state.isRiding ? horse.mesh : player.mesh;
+      combatDirector.triggerAttack(actorMesh, player, camera, mNow.accentHex, mNow.secondaryHex, state.isRiding);
     }
     if (input.consume('parry') && !state.isRiding && combatDirector) {
       combatDirector.triggerParry(player);
@@ -1461,14 +1794,7 @@ function animate() {
       }
     }
     if (input.consume('emote') && !state.isRiding) {
-      player.triggerJoJoPose(2.4);
-      poseCamTimer = 2.2;
-      poseFlash = 0.95;
-      audio.playChime(659.25, 0.35);
-      audio.playChime(987.77, 0.28);
-      camRumble.trigger(elapsed, 0.48, 'pulse');
-      if (frontierVfx) frontierVfx.spawnDustBurst(player.mesh.position, 6, 1.25, 0xffd66b);
-      showToast('✦ GOLDEN SPIN POSE ✦');
+      triggerJoJoPose(elapsed);
     }
 
     const isAiming = input.aim && !state.isRiding;
@@ -1481,13 +1807,13 @@ function animate() {
       }
     }
 
-    const forward = new THREE.Vector3(-Math.sin(camYaw), 0, -Math.cos(camYaw));
-    const right = new THREE.Vector3(Math.cos(camYaw), 0, -Math.sin(camYaw));
-    const moveDir = new THREE.Vector3()
-      .addScaledVector(forward, input.moveY)
-      .addScaledVector(right, input.moveX);
+    _tmpFwd.set(-Math.sin(camYaw), 0, -Math.cos(camYaw));
+    _tmpRight.set(Math.cos(camYaw), 0, -Math.sin(camYaw));
+    _tmpMoveDir.set(0, 0, 0)
+      .addScaledVector(_tmpFwd, input.moveY)
+      .addScaledVector(_tmpRight, input.moveX);
 
-    const inputMag = Math.min(1, moveDir.length());
+    const inputMag = Math.min(1, _tmpMoveDir.length());
     const hasInput = inputMag > 0.05;
     const isSprinting = input.sprint && !isCrouching && !isAiming;
     const maxSpeed = state.isRiding
@@ -1495,33 +1821,38 @@ function animate() {
       : (isCrouching ? 3.1 * inputMag : isAiming ? 3.8 * inputMag : (isSprinting ? 11.2 : 6.2 * inputMag));
     const actor = state.isRiding ? horse.mesh : player.mesh;
 
-    // Frontier Dodge / Dash-Step (Circle / C key)
+    // Frontier Ghoststep Dodge (on foot) & Mounted Spur Dash ([C] / Circle)
     if (dodgeCooldown > 0) dodgeCooldown -= dt;
     if (dodgeTimer > 0) dodgeTimer -= dt;
-    if (input.consume('dodge') && !state.isRiding && isGrounded && dodgeCooldown <= 0) {
-      dodgeTimer = 0.30;
-      dodgeCooldown = 0.62;
-      if (hasInput) dodgeDir.copy(moveDir).normalize();
-      else dodgeDir.set(Math.sin(actor.rotation.y), 0, Math.cos(actor.rotation.y));
-      audio.playDodge();
-      camRumble.trigger(elapsed, 0.45, 'land');
-      if (frontierVfx) frontierVfx.spawnDustBurst(actor.position, 5, 1.15);
-      if (combatDirector) {
-        const mNow = atmosphere.getCurrentMood();
-        combatDirector.onPlayerDodge(actor.position, actor.rotation.y, mNow.secondaryHex || '#28d6e8');
+    if (input.consume('dodge') && isGrounded && dodgeCooldown <= 0) {
+      if (combatDirector && !combatDirector.consumeDodgeStamina()) {
+        showToast('LOW STAMINA');
+      } else {
+        dodgeTimer = state.isRiding ? 0.34 : 0.30;
+        dodgeCooldown = state.isRiding ? 0.72 : 0.62;
+        if (hasInput) dodgeDir.copy(_tmpMoveDir).normalize();
+        else dodgeDir.set(Math.sin(actor.rotation.y), 0, Math.cos(actor.rotation.y));
+        audio.playDodge();
+        camRumble.trigger(elapsed, state.isRiding ? 0.58 : 0.45, 'land');
+        if (frontierVfx) frontierVfx.spawnDustBurst(actor.position, state.isRiding ? 8 : 5, state.isRiding ? 1.45 : 1.15);
+        if (state.isRiding) showMangaCallout('SPUR DASH!', '#d9ff4d');
+        if (combatDirector) {
+          const mNow = atmosphere.getCurrentMood();
+          combatDirector.onPlayerDodge(actor.position, actor.rotation.y, mNow.secondaryHex || '#28d6e8');
+        }
       }
     }
 
     const isDodging = dodgeTimer > 0;
-    const targetSpeed = isDodging ? 15.5 : (hasInput ? maxSpeed : 0);
+    const targetSpeed = isDodging ? (state.isRiding ? 28.5 : 15.5) : (hasInput ? maxSpeed : 0);
     const accelRate = isDodging ? 22.0 : (hasInput ? (state.isRiding ? 5.2 : 9.5) : (state.isRiding ? 6.5 : 13.0));
     smoothSpeed = THREE.MathUtils.lerp(smoothSpeed, targetSpeed, 1 - Math.exp(-accelRate * dt));
 
     let turnRate = 0;
-    const activeDir = isDodging ? dodgeDir : moveDir;
+    const activeDir = isDodging ? dodgeDir : _tmpMoveDir;
     if (isDodging || hasInput) {
-      const normDir = activeDir.clone().normalize();
-      const targetYaw = Math.atan2(normDir.x, normDir.z);
+      _tmpNormDir.copy(activeDir).normalize();
+      const targetYaw = Math.atan2(_tmpNormDir.x, _tmpNormDir.z);
       let diff = targetYaw - actor.rotation.y;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
@@ -1603,16 +1934,19 @@ function animate() {
     horse.adaptToTerrain(getTerrainHeight, horse.mesh.rotation.y, state.isRiding ? turnRate : 0, dt);
 
     const windStr = worldLife ? worldLife.windUniforms.uWindStrength.value : 0.55;
+    if (player.setSpinCharge && combatDirector) {
+      player.setSpinCharge(combatDirector.spin / combatDirector.maxSpin);
+    }
     if (state.isRiding) {
       player.mesh.position.copy(horse.mesh.position);
       const strideBob = smoothSpeed > 0.6 ? Math.sin(elapsed * (6.2 + smoothSpeed * 0.25)) * Math.min(0.08, smoothSpeed * 0.004) : 0;
       player.mesh.position.y += horse.seatOffset.y + strideBob;
       player.mesh.rotation.y = horse.mesh.rotation.y;
       horse.updateAnimation(dt, smoothSpeed);
-      player.updateAnimation(dt, smoothSpeed, true, true, turnRate, false, windStr, false, false);
+      player.updateAnimation(dt, smoothSpeed, true, true, turnRate, isDodging, windStr, false, false, beatPulse);
     } else {
       horse.updateAnimation(dt, horseAutoSpeed);
-      player.updateAnimation(dt, smoothSpeed, isGrounded, false, turnRate, isDodging, windStr, isCrouching, isAiming);
+      player.updateAnimation(dt, smoothSpeed, isGrounded, false, turnRate, isDodging, windStr, isCrouching, isAiming, beatPulse);
       if (microActions) {
         const nearThreat = combatDirector ? combatDirector.getActiveTarget(player.mesh.position) : null;
         let lookPos = nearThreat ? nearThreat.obj.mesh.position : null;
@@ -1633,11 +1967,16 @@ function animate() {
       }
     }
 
-    // Update Phantom Blade Zero × Steel Ball Run combat director & live HUD gauges
-    if (combatDirector && !state.isRiding) {
-      combatDirector.update(dt, elapsed, player, camera, world.physics);
+    // Update Phantom Blade Zero × Steel Ball Run combat director & live HUD gauges (foot or mounted!)
+    if (combatDirector) {
+      combatDirector.update(dt, elapsed, actor, camera, world.physics);
       if (elVitalHpFill) elVitalHpFill.style.width = `${Math.max(0, (combatDirector.hp / combatDirector.maxHp) * 100)}%`;
-      if (elVitalSpinFill) elVitalSpinFill.style.width = `${Math.max(0, (combatDirector.spin / combatDirector.maxSpin) * 100)}%`;
+      const spinPct = Math.max(0, (combatDirector.spin / combatDirector.maxSpin) * 100);
+      if (elVitalSpinFill) elVitalSpinFill.style.width = `${spinPct}%`;
+      if (elVitalStaminaFill) elVitalStaminaFill.style.width = `${Math.max(0, (combatDirector.stamina / combatDirector.maxStamina) * 100)}%`;
+      const spinReady = combatDirector.spin >= 65;
+      if (elSpinReadyTag) elSpinReadyTag.style.display = spinReady ? 'inline-block' : 'none';
+      if (elDockTusk) elDockTusk.classList.toggle('is-ready', spinReady);
 
       const sr = combatDirector.getStyleRank();
       if (elStyleRank) {
@@ -1651,7 +1990,7 @@ function animate() {
         }
       }
 
-      const activeEnemy = combatDirector.getActiveTarget(player.mesh.position);
+      const activeEnemy = combatDirector.getActiveTarget(actor.position);
       if (elEnemyBar) {
         if (activeEnemy) {
           elEnemyBar.style.display = 'block';
@@ -1685,18 +2024,19 @@ function animate() {
     }
     const dist = (isStandoff ? 3.2 : isPosing ? 3.9 : isAiming ? 2.8 : state.camDistance) + (state.isRiding ? 2.4 : 0.0);
     const aimSide = isStandoff ? 0.78 : isAiming ? 0.65 : isPosing ? -0.45 : 0.0;
-    const lookTarget = new THREE.Vector3(
-      actor.position.x + Math.cos(camYaw) * aimSide,
+    const effYaw = isPosing ? camYaw + Math.sin(elapsed * 1.4) * 0.14 : camYaw;
+    _tmpLookTarget.set(
+      actor.position.x + Math.cos(effYaw) * aimSide,
       actor.position.y + (state.isRiding ? 2.6 : isCrouching ? 1.45 : isStandoff ? 1.72 : isPosing ? 1.65 : 2.0),
-      actor.position.z - Math.sin(camYaw) * aimSide
+      actor.position.z - Math.sin(effYaw) * aimSide
     );
     const effPitch = isStandoff ? -0.10 : isPosing ? -0.06 : camPitch;
-    const rawCam = new THREE.Vector3(
-      lookTarget.x + Math.sin(camYaw) * Math.cos(effPitch) * dist,
-      lookTarget.y + Math.sin(effPitch) * dist,
-      lookTarget.z + Math.cos(camYaw) * Math.cos(effPitch) * dist
+    _tmpRawCam.set(
+      _tmpLookTarget.x + Math.sin(effYaw) * Math.cos(effPitch) * dist,
+      _tmpLookTarget.y + Math.sin(effPitch) * dist,
+      _tmpLookTarget.z + Math.cos(effYaw) * Math.cos(effPitch) * dist
     );
-    const desiredCam = world.physics.clampCamera(lookTarget, rawCam);
+    const desiredCam = world.physics.clampCamera(_tmpLookTarget, _tmpRawCam);
 
     // Dynamic AAA Cinematic FOV (38° Leone telephoto standoff, 40° aim, 46° pose, 52°–61.5° desert exploration!)
     const targetFov = isStandoff ? 38 : isAiming ? 40 : isPosing ? 46 : (52 + Math.min(9.5, smoothSpeed * 0.48));
@@ -1705,29 +2045,59 @@ function animate() {
       camera.updateProjectionMatrix();
     }
 
-    // Silky-smooth, rock-steady third-person camera (ZERO shaky cams, ZERO sprint bob jitter, ZERO jarring roll!)
+    // Silky-smooth third-person camera + subtle NSP EventRumble & JoJo Pose Dutch tilt
     if (introTimer >= 0 && introTimer < INTRO_DURATION) {
       introTimer += dt;
-      const intro = sampleIntroCamera(introTimer, INTRO_DURATION, desiredCam, lookTarget);
+      const intro = sampleIntroCamera(introTimer, INTRO_DURATION, desiredCam, _tmpLookTarget);
       camera.position.copy(intro.pos);
       smoothLook.copy(intro.look);
       smoothLookReady = true;
       camera.lookAt(smoothLook);
-      if (intro.done) introTimer = -1;
+      if (intro.done) {
+        introTimer = -1;
+        if (!introWindTriggered && worldLife) {
+          introWindTriggered = true;
+          const q0 = QUESTS[Math.min(state.questStep, QUESTS.length - 1)];
+          if (q0.targetPos) worldLife.triggerGuidingWind(actor.position, q0.targetPos);
+        }
+      }
     } else {
-      if (!smoothLookReady) { smoothLook.copy(lookTarget); smoothLookReady = true; }
+      if (!smoothLookReady) { smoothLook.copy(_tmpLookTarget); smoothLookReady = true; }
       const camAlpha = 1 - Math.exp(-8.5 * dt);
       const lookAlpha = 1 - Math.exp(-12.0 * dt);
       camera.position.lerp(desiredCam, camAlpha);
-      smoothLook.lerp(lookTarget, lookAlpha);
+      smoothLook.lerp(_tmpLookTarget, lookAlpha);
+      const rumble = camRumble.sample(elapsed);
+      camera.position.x += _tmpRight.x * rumble.dx;
+      camera.position.y += rumble.dy;
+      camera.position.z += _tmpRight.z * rumble.dx;
       camera.lookAt(smoothLook);
+      const poseRoll = isPosing ? Math.sin(elapsed * 1.4) * 0.055 : 0;
+      const totalRoll = poseRoll + rumble.roll * 0.45;
+      if (Math.abs(totalRoll) > 0.0005) camera.rotateZ(totalRoll);
     }
 
     elRegion.textContent = getRegionName(actor.position.x, actor.position.z);
     const q = QUESTS[Math.min(state.questStep, QUESTS.length - 1)];
-    elObjDist.textContent = q.targetPos
-      ? `${Math.round(Math.hypot(actor.position.x - q.targetPos.x, actor.position.z - q.targetPos.z))}m`
-      : '∞';
+    if (q.targetPos) {
+      const tdx = q.targetPos.x - actor.position.x;
+      const tdz = q.targetPos.z - actor.position.z;
+      const tDist = Math.hypot(tdx, tdz);
+      elObjDist.textContent = `${Math.round(tDist)}m`;
+      if (world.beacon) {
+        if (tDist <= 9.0) world.beacon.visible = false;
+        else if (tDist >= 11.0) world.beacon.visible = true;
+      }
+      if (elCompassArrow) {
+        const fwdDot = tdx * _tmpFwd.x + tdz * _tmpFwd.z;
+        const rightDot = tdx * _tmpRight.x + tdz * _tmpRight.z;
+        const deg = Math.atan2(rightDot, fwdDot) * (180 / Math.PI);
+        elCompassArrow.style.transform = `rotate(${deg.toFixed(1)}deg)`;
+      }
+    } else {
+      elObjDist.textContent = '∞';
+      if (world.beacon) world.beacon.visible = false;
+    }
 
     currentInteractTarget = findNearestInteractable();
     if (currentInteractTarget) {
@@ -1744,9 +2114,7 @@ function animate() {
     input.clearEdges();
   }
 
-  renderer.info.reset();
-  composer.render();
-  perf.recordFrame(dt, elapsed, activeNPCCount);
+  renderAndRecord(rawDt, elapsed, activeNPCCount);
 }
 
 animate();

@@ -514,6 +514,7 @@ export function createWorldLife(scene, quality = 'high', options = {}) {
   let guideActive = 0; // seconds remaining
   let guideOrigin = new THREE.Vector3();
   let guideDir = new THREE.Vector2(0, -1);
+  const _tmpWindVec2 = new THREE.Vector2();
 
   return {
     windUniforms,
@@ -523,7 +524,7 @@ export function createWorldLife(scene, quality = 'high', options = {}) {
       const dz = targetPos.z - fromPos.z;
       const len = Math.hypot(dx, dz) || 1;
       guideDir.set(dx / len, dz / len);
-      guideActive = 3.6;
+      guideActive = 3.8;
       for (const r of guideRibbons) r.mesh.visible = true;
     },
     update(dt, elapsed, actorPos) {
@@ -536,7 +537,7 @@ export function createWorldLife(scene, quality = 'high', options = {}) {
 
       if (guideActive > 0) {
         guideActive = Math.max(0, guideActive - dt);
-        const progress = 1.0 - guideActive / 3.6;
+        const progress = 1.0 - guideActive / 3.8;
         const fade = Math.sin(Math.min(1, progress) * Math.PI);
         targetWx = THREE.MathUtils.lerp(targetWx, guideDir.x, fade * 0.85);
         targetWz = THREE.MathUtils.lerp(targetWz, guideDir.y, fade * 0.85);
@@ -550,17 +551,18 @@ export function createWorldLife(scene, quality = 'high', options = {}) {
           const travel = progress * 24.0;
           const cx = guideOrigin.x + guideDir.x * (3.5 + travel) + perpX * (r.offset + Math.sin(progress * 6 + r.phase) * 0.65);
           const cz = guideOrigin.z + guideDir.y * (3.5 + travel) + perpZ * (r.offset + Math.cos(progress * 5 + r.phase) * 0.65);
-          const cy = getTerrainHeight(cx, cz) + 1.45 + Math.sin(progress * 4.5 + r.phase) * 0.55;
+          const cy = getTerrainHeight(cx, cz) + 1.55 + Math.sin(progress * 4.5 + r.phase) * 0.55;
           r.mesh.position.set(cx, cy, cz);
           r.mesh.rotation.set(0, yaw, Math.sin(elapsed * 5 + r.phase) * 0.25);
-          r.mesh.material.opacity = fade * 0.52;
+          r.mesh.material.opacity = fade * 0.72;
         }
         if (guideActive <= 0) {
           for (const r of guideRibbons) r.mesh.visible = false;
         }
       }
 
-      windUniforms.uWindDir.value.lerp(new THREE.Vector2(targetWx, targetWz).normalize(), Math.min(1, dt * 3.5));
+      _tmpWindVec2.set(targetWx, targetWz).normalize();
+      windUniforms.uWindDir.value.lerp(_tmpWindVec2, Math.min(1, dt * 3.5));
       windUniforms.uWindStrength.value = THREE.MathUtils.lerp(windUniforms.uWindStrength.value, targetStr, Math.min(1, dt * 3.5));
 
       if (actorPos) {

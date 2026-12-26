@@ -229,6 +229,8 @@ export async function createPlayerCharacter(mats) {
     uClothTurn: { value: 0 },
   };
   let upLegL = null, upLegR = null, lowLegL = null, lowLegR = null;
+  const hipSteelBalls = [];
+  let steelBallMat = null;
 
   try {
     const [gltf, soldierGltf, hatGltf, coatGltf] = await Promise.all([
@@ -270,13 +272,46 @@ export async function createPlayerCharacter(mats) {
     lowLegL = model.getObjectByName('mixamorigLeftLeg');
     lowLegR = model.getObjectByName('mixamorigRightLeg');
 
-    if (headBone && cachedCoutureHat) {
-      const hat = cachedCoutureHat.clone(true);
-      hat.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
-      hat.position.set(0, 21.5, 1.0);
-      hat.rotation.z = -0.06;
-      hat.scale.setScalar(118);
-      headBone.add(hat);
+    if (headBone) {
+      if (cachedCoutureHat) {
+        const hat = cachedCoutureHat.clone(true);
+        hat.traverse((c) => { if (c.isMesh) { c.castShadow = true; c.receiveShadow = true; } });
+        hat.position.set(0, 21.5, 1.0);
+        hat.rotation.z = -0.06;
+        hat.scale.setScalar(118);
+        headBone.add(hat);
+      }
+
+      // HAUTE-COUTURE MASQUERADE VISOR: Obsidian-chrome domino visor + razor cyan eye slit + brass ear-pins!
+      const visorBand = new THREE.Mesh(
+        new THREE.CylinderGeometry(12.2, 11.4, 6.2, 16, 1, true, -Math.PI * 0.42, Math.PI * 0.84),
+        pal.darkGunmetal
+      );
+      visorBand.position.set(0, 10.6, 1.2);
+      headBone.add(visorBand);
+
+      const slitMat = new THREE.MeshStandardMaterial({
+        color: 0x9ef8ff,
+        emissive: 0x28e6ff,
+        emissiveIntensity: 2.2,
+        metalness: 0.4,
+        roughness: 0.15,
+      });
+      const eyeSlit = new THREE.Mesh(
+        new THREE.TorusGeometry(11.8, 0.85, 6, 18, Math.PI * 0.62),
+        slitMat
+      );
+      eyeSlit.rotation.x = Math.PI * 0.5;
+      eyeSlit.rotation.z = -Math.PI * 0.31;
+      eyeSlit.position.set(0, 11.0, 1.6);
+      headBone.add(eyeSlit);
+
+      for (const s of [-1, 1]) {
+        const earPin = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.4, 2.2, 12), pal.goldCouture);
+        earPin.rotation.z = Math.PI * 0.5;
+        earPin.position.set(s * 12.2, 10.2, 0.5);
+        headBone.add(earPin);
+      }
     }
 
     if (spineBone) {
@@ -400,7 +435,7 @@ export async function createPlayerCharacter(mats) {
     }
 
     if (hipsBone) {
-      // Authentic Double-Buckled Wild West Gunbelt + Twin Low-Slung Saddle-Leather Holsters!
+      // Authentic Double-Buckled Wild West Gunbelt + Twin Holsters + Spinning Emerald-Gold Steel Balls!
       const belt = new THREE.Mesh(new THREE.CylinderGeometry(17.5, 18.2, 6.2, 16), pal.darkLeather);
       belt.position.set(0, 2, 0);
       belt.scale.set(1.05, 1.0, 0.82);
@@ -409,16 +444,32 @@ export async function createPlayerCharacter(mats) {
       buckle.scale.set(1.3, 0.95, 0.45);
       buckle.position.set(0, 2, 16.5);
       hipsBone.add(buckle);
+
+      steelBallMat = new THREE.MeshStandardMaterial({
+        color: 0x44f288,
+        emissive: 0x18a64e,
+        emissiveIntensity: 0.75,
+        metalness: 0.92,
+        roughness: 0.14,
+      });
+
       for (const s of [-1, 1]) {
         const holster = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 2.1, 18, 8), pal.saddleLeather);
         holster.position.set(s * 18.5, -6, 3.5);
         holster.rotation.z = s * 0.16;
         hipsBone.add(holster);
-        // Signature Steel-Ball-Run circular brushed-brass Meridian disc motif on hip!
-        const disc = new THREE.Mesh(new THREE.TorusGeometry(4.4, 0.85, 8, 18), pal.goldCouture);
-        disc.position.set(s * 20.5, -2, 4.0);
+        // Signature Steel-Ball-Run circular brushed-brass Meridian cradle + spinning Steel Ball!
+        const disc = new THREE.Mesh(new THREE.TorusGeometry(5.6, 0.85, 8, 18), pal.goldCouture);
+        disc.position.set(s * 21.0, 0.5, 4.2);
         disc.rotation.y = Math.PI / 2;
         hipsBone.add(disc);
+
+        const sBall = new THREE.Mesh(new THREE.SphereGeometry(5.0, 14, 10), steelBallMat);
+        sBall.position.set(s * 21.0, 0.5, 4.2);
+        const sBand = new THREE.Mesh(new THREE.TorusGeometry(5.3, 0.55, 6, 16), pal.goldCouture);
+        sBall.add(sBand);
+        hipsBone.add(sBall);
+        hipSteelBalls.push(sBall);
       }
     }
 
@@ -428,16 +479,26 @@ export async function createPlayerCharacter(mats) {
     console.warn('Failed to load Xbot.glb:', err);
   }
 
+  let spinRatioNow = 0.45;
+
   return {
     mesh: container,
     get controller() { return controller; },
+    setSpinCharge(ratio) {
+      spinRatioNow = Math.max(0, Math.min(1, ratio));
+      if (steelBallMat) {
+        const overReady = spinRatioNow >= 0.65;
+        steelBallMat.emissive.setHex(overReady ? 0xd9ff4d : 0x18a64e);
+        steelBallMat.emissiveIntensity = overReady ? 1.85 : 0.45 + spinRatioNow * 0.9;
+      }
+    },
     triggerAction(name, dur = 1.35) { if (controller) controller.triggerUpperAction(name, dur); },
     triggerJoJoPose(dur = 2.4) {
       if (controller) controller.triggerUpperAction('EMOTE_POSE', dur);
       poseAuraTimer = dur;
     },
     triggerStumble(dur = 0.65) { if (controller) controller.triggerStumble(dur); },
-    updateAnimation(dt, speed, isGrounded, isRiding, turnRate = 0, isDodging = false, windStrength = 0.55, isCrouching = false, isAiming = false) {
+    updateAnimation(dt, speed, isGrounded, isRiding, turnRate = 0, isDodging = false, windStrength = 0.55, isCrouching = false, isAiming = false, beatPulse = 0) {
       if (!controller) return;
       const t = performance.now() * 0.001;
       // Drive real GPU Vertex-Shader Fluid Cloth Mantle & Shoulder Sash!
@@ -446,6 +507,13 @@ export async function createPlayerCharacter(mats) {
       clothUniforms.uClothSpeed.value = damp(clothUniforms.uClothSpeed.value, speed + (isDodging ? 8.0 : 0), 8, dt);
       clothUniforms.uClothTurn.value = damp(clothUniforms.uClothTurn.value, THREE.MathUtils.clamp(turnRate, -3.0, 3.0), 8, dt);
 
+      // Spin Silas's hip Steel Balls proportional to Golden Spin meter + gallop speed!
+      const ballSpinRate = (1.8 + spinRatioNow * 7.5 + speed * 0.45) * dt;
+      for (let i = 0; i < hipSteelBalls.length; i++) {
+        hipSteelBalls[i].rotation.x += ballSpinRate * (i === 0 ? 1 : -1);
+        hipSteelBalls[i].rotation.y += ballSpinRate * 0.7;
+      }
+
       // Update JoJo Golden-Spin Pose Aura & Floating Editorial Glyphs
       if (poseAuraGrp) {
         if (poseAuraTimer > 0) {
@@ -453,6 +521,8 @@ export async function createPlayerCharacter(mats) {
           poseAuraGrp.visible = true;
           const fade = Math.min(1, poseAuraTimer * 1.8);
           const { spinRing1, spinRing2 } = poseAuraGrp.userData;
+          const ringScale = 1.0 + beatPulse * 0.08;
+          spinRing1.scale.setScalar(ringScale);
           spinRing1.rotation.x = t * 2.6;
           spinRing1.rotation.y = t * 1.8;
           spinRing2.rotation.y = -t * 3.1;
@@ -507,12 +577,12 @@ export async function createChromeHorse(mats) {
     const tack = new THREE.Group();
     tack.position.set(0, 1.54, 0.02);
 
-    // Embroidered Imperial-Crimson Saddle Blanket draped OVER THE TOP of the horse's spine!
-    const blanketGeo = new THREE.CylinderGeometry(0.36, 0.38, 0.76, 16, 1, true, -Math.PI * 0.42, Math.PI * 0.84);
+    // Embroidered Imperial-Crimson Under-Blanket tucked cleanly beneath #636 SBR Racing Saddle Pad
+    const blanketGeo = new THREE.CylinderGeometry(0.35, 0.37, 0.74, 16, 1, true, -Math.PI * 0.40, Math.PI * 0.80);
     blanketGeo.rotateX(Math.PI / 2);
-    blanketGeo.rotateZ(Math.PI); // Arch curves UP over the spine, draping down both flanks!
+    blanketGeo.rotateZ(Math.PI);
     const blanket = new THREE.Mesh(blanketGeo, pal.imperialCrimson);
-    blanket.position.set(0, -0.30, -0.02);
+    blanket.position.set(0, -0.32, -0.02);
     tack.add(blanket);
 
     // Contoured Leather Saddle Tree, Skirt, High Cantle & Sculpted Western Horn/Pommel
@@ -692,6 +762,8 @@ export function createChromeNPC(spec, mats) {
     });
     const hb = model.getObjectByName('mixamorigHead');
     const sb = model.getObjectByName('mixamorigSpine2');
+    const armLNpc = model.getObjectByName('mixamorigLeftArm');
+    const armRNpc = model.getObjectByName('mixamorigRightArm');
     if (hb) {
       if (spec.hatStyle !== 'visor') {
         const hat = cachedCoutureHat ? cachedCoutureHat.clone(true) : buildCoutureHat(roleLook.hat, pal.goldCouture, pal.mirrorChrome, spec.hatStyle);
@@ -704,16 +776,34 @@ export function createChromeNPC(spec, mats) {
         visor.position.set(0, 10, 10);
         hb.add(visor);
       }
+      if (spec.id === 'bounty_hunter') {
+        const monocle = new THREE.Mesh(new THREE.TorusGeometry(3.4, 0.7, 6, 14), mats.glowAmber || pal.goldCouture);
+        monocle.position.set(-4.2, 10.5, 11.2);
+        hb.add(monocle);
+      } else if (spec.id === 'merchant') {
+        const loupe = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 2.4, 12), pal.goldCouture);
+        loupe.rotation.x = Math.PI / 2;
+        loupe.position.set(4.2, 10.4, 11.2);
+        hb.add(loupe);
+      }
     }
     if (sb) {
       const woolMat = (mats && mats.gothicWool) ? mats.gothicWool : pal.obsidianVelvet;
       const canvasMat = (mats && mats.agedCanvas) ? mats.agedCanvas : pal.ochreWool;
       if (spec.id === 'sheriff') {
-        // Gothic Frontier Marshal: high wool collar, shoulder capelet & gold lawman star
+        // Gothic Frontier Marshal: high wool collar, sweeping cobalt capelet, gold epaulettes & lawman star
         const mCollar = new THREE.Mesh(new THREE.CylinderGeometry(16, 14, 11, 14, 1, true, Math.PI * 0.25, Math.PI * 1.5), woolMat);
         mCollar.position.set(0, 17, -1); mCollar.rotation.y = Math.PI; sb.add(mCollar);
+        const mCape = new THREE.Mesh(new THREE.CylinderGeometry(16, 28, 42, 14, 1, true, -Math.PI * 0.45, Math.PI * 0.90), pal.marshalCobalt);
+        mCape.position.set(0, -10, -7); mCape.rotation.y = Math.PI; mCape.rotation.x = 0.12; sb.add(mCape);
         const star = new THREE.Mesh(new THREE.OctahedronGeometry(6.2, 0), pal.goldCouture);
         star.scale.set(1, 1, 0.3); star.position.set(-8, 9, 14.5); sb.add(star);
+        for (const ab of [armLNpc, armRNpc]) {
+          if (!ab) continue;
+          const ep = new THREE.Mesh(new THREE.BoxGeometry(14, 3.8, 10), pal.goldCouture);
+          ep.position.set(0, 7.5, 0);
+          ab.add(ep);
+        }
       } else if (spec.id === 'blacksmith') {
         // Heavy saddle-leather blacksmith apron + brass forge pack
         const apron = new THREE.Mesh(new THREE.BoxGeometry(24, 38, 3), (mats && mats.saddleLeatherPBR) || pal.saddleLeather);
@@ -724,6 +814,10 @@ export function createChromeNPC(spec, mats) {
         // Weathered canvas frontier poncho-capelet
         const poncho = new THREE.Mesh(new THREE.CylinderGeometry(15, 26, 18, 14, 1, true), canvasMat);
         poncho.position.set(0, 9, 0); sb.add(poncho);
+      } else if (spec.id === 'bounty_hunter') {
+        // Crimson hunter scarf + asymmetric shoulder drape
+        const scarf = new THREE.Mesh(new THREE.TorusGeometry(15.2, 3.8, 8, 18), pal.imperialCrimson);
+        scarf.rotation.x = Math.PI / 2; scarf.position.set(0, 14.8, 0.5); sb.add(scarf);
       } else if (spec.id === 'saloon_keeper' && cachedCoutureCoat) {
         const stole = cachedCoutureCoat.clone(true);
         stole.position.set(0, 5, -2); stole.scale.setScalar(94); sb.add(stole);

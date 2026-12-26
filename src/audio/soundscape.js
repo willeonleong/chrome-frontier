@@ -303,4 +303,65 @@ export class FrontierAudio {
     this.playChime(783.99, 0.65);
     this.playChime(1046.5, 0.75);
   }
+
+  /** Honky-tonk Frontier Saloon Player-Piano arpeggio */
+  playPianoRiff() {
+    if (!this.enabled || !this.ctx) return;
+    const notes = [293.66, 369.99, 440.0, 523.25, 587.33, 523.25, 659.25, 880.0];
+    notes.forEach((freq, idx) => {
+      const t = this.ctx.currentTime + idx * 0.095;
+      const osc = this.ctx.createOscillator();
+      const osc2 = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc2.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+      osc2.frequency.setValueAtTime(freq * 1.006, t); // authentic saloon tack-piano detune!
+      g.gain.setValueAtTime(0.065, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+      osc.connect(g); osc2.connect(g); g.connect(this.ctx.destination);
+      osc.start(t); osc2.start(t);
+      osc.stop(t + 0.26); osc2.stop(t + 0.26);
+    });
+  }
+
+  /** Crisp Steel Ball Ricochet metallic harmonic ping */
+  playRicochet() {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(1480, now);
+    osc.frequency.exponentialRampToValueAtTime(2420, now + 0.08);
+    osc.frequency.exponentialRampToValueAtTime(1120, now + 0.26);
+    g.gain.setValueAtTime(0.09, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+    osc.connect(g); g.connect(this.ctx.destination);
+    osc.start(now); osc.stop(now + 0.30);
+  }
+
+  /** Style Rank Escalation triad chime */
+  playRankUp() {
+    if (!this.enabled || !this.ctx) return;
+    [587.33, 880.0, 1174.66].forEach((freq, i) => {
+      const t = this.ctx.currentTime + i * 0.055;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.065, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+      osc.connect(g); g.connect(this.ctx.destination);
+      osc.start(t); osc.stop(t + 0.26);
+    });
+  }
+
+  /** Dramatic Second Wind Meridian surge */
+  playSecondWind() {
+    if (!this.enabled || !this.ctx) return;
+    this.playArakiShift();
+    this.playChime(440, 0.7);
+    this.playChime(659.25, 0.85);
+  }
 }

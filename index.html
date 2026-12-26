@@ -38,34 +38,36 @@
   <!-- Sergio Leone 2.35:1 Anamorphic Cinema Bars (glides in on Intro, Standoff, Pose & Dialogue!) -->
   <div id="cinema-bars"><div class="bar-top"></div><div class="bar-bot"></div></div>
 
-  <!-- Ultra-Minimal Symbol-Based AAA HUD (Zero Text Redundancy) -->
+  <!-- Ultra-Minimal AAA Directional Compass & Symbol HUD -->
   <div id="hud" style="display:none;">
     <div id="quest-panel" class="hud-card sym-compass">
-      <svg class="hud-sym" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-        <polygon points="12,2 16,12 12,22 8,12" />
-        <circle cx="12" cy="12" r="2" fill="currentColor" />
-      </svg>
+      <div class="compass-ring" title="Objective Direction">
+        <svg id="compass-arrow" class="hud-sym compass-arrow" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2">
+          <polygon points="12,2 17,19 12,15 7,19" fill="currentColor" />
+        </svg>
+      </div>
       <span id="objective-dist" class="compass-bearing">42m</span>
       <span id="quest-stage" class="stage-pips">01/04</span>
-      <!-- Hidden compatibility nodes kept lightweight so JS references never fail -->
-      <span id="region-name" style="display:none;"></span>
-      <span id="quest-title" style="display:none;"></span>
+      <div class="quest-meta">
+        <span id="quest-title" class="quest-obj-line">MEET SHERIFF VANCE</span>
+        <span id="region-name" class="quest-region-tag">SUN-DIAL PLAZA</span>
+      </div>
       <p id="quest-objective" style="display:none;"></p>
       <span id="hud-coords" style="display:none;"></span>
     </div>
 
     <div id="status-panel" class="hud-card sym-status">
-      <span id="hud-atmos" class="sym-chip dot-chip" title="Palette [B/M]">
+      <button id="hud-atmos" class="sym-chip dot-chip" type="button" data-tip="Palette [B] · Mood [M]">
         <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>
         </svg>
-      </span>
-      <span id="mount-status" class="sym-chip" title="Mount [F]">
+      </button>
+      <button id="mount-status" class="sym-chip" type="button" data-tip="Argentum [F]">
         <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M12 2L4 9l3 13h10l3-13z"/>
         </svg>
-      </span>
-      <span id="relic-counter" class="sym-chip gold">✦ 0</span>
+      </button>
+      <button id="relic-counter" class="sym-chip gold" type="button" data-tip="Saddlebag [I]">✦ 0</button>
       <div id="mini-hints" style="display:none;"></div>
     </div>
 
@@ -101,7 +103,7 @@
       </div>
     </div>
 
-    <!-- Minimal Symbol Vital Bars (HP + Golden Spin) -->
+    <!-- Minimal Symbol Vital Bars (HP + Golden Spin + Stamina) -->
     <div id="combat-vitals" class="combat-vitals">
       <div class="vital-row">
         <svg class="vital-ico" viewBox="0 0 24 24" width="12" height="12" fill="#ff3b8d"><path d="M12 21s-7-4.5-9.5-9C.6 8.3 3 4 7 4c2.2 0 3.9 1.2 5 2.8C13.1 5.2 14.8 4 17 4c4 0 6.4 4.3 4.5 8-2.5 4.5-9.5 9-9.5 9z"/></svg>
@@ -110,18 +112,39 @@
       <div class="vital-row">
         <svg class="vital-ico" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="#d9ff4d" stroke-width="2.4"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2" fill="#d9ff4d"/></svg>
         <div class="vital-track spin"><div id="vital-spin-fill"></div></div>
+        <span id="spin-ready-tag" class="spin-ready-tag" style="display:none;">[R] TUSK</span>
+      </div>
+      <div class="vital-row">
+        <svg class="vital-ico" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="#28e6ff" stroke-width="2.4"><path d="M13 2L4 14h7l-1 8 10-12h-7z"/></svg>
+        <div class="vital-track stamina"><div id="vital-stamina-fill"></div></div>
       </div>
     </div>
 
-    <!-- Quiet Icon-Only Quick Glyph Dock (Zero prose text!) -->
+    <!-- Interactive Quick Glyph Dock (Hover for Keybinds, Click to Trigger!) -->
     <div class="icon-dock">
-      <span class="ico-cap" title="Slash">⚔</span>
-      <span class="ico-cap" title="Parry">◈</span>
-      <span class="ico-cap" title="Spin [Q]">◎</span>
-      <span class="ico-cap" title="Focus [Tab]">⌖</span>
-      <span class="ico-cap" title="Palette [B]">◐</span>
-      <span class="ico-cap" title="Score [N]">♪</span>
-      <span class="ico-cap" title="Colliders [O]">▦</span>
+      <button class="ico-cap" type="button" data-action="attack" data-tip="Slash [LMB / J]">⚔</button>
+      <button class="ico-cap" type="button" data-action="parry" data-tip="Deflect Parry [RMB / K]">◈</button>
+      <button class="ico-cap" type="button" data-action="spin" data-tip="Golden Spin [Q]">◎</button>
+      <button id="dock-tusk" class="ico-cap" type="button" data-action="ultimate" data-tip="Infinite Rotation [R]">✦</button>
+      <button class="ico-cap" type="button" data-action="focus" data-tip="Horizon Focus [Tab]">⌖</button>
+      <button class="ico-cap" type="button" data-action="pose" data-tip="Spin Pose [V]">★</button>
+      <button class="ico-cap" type="button" data-action="duel" data-tip="Duel Trial [T]">⚡</button>
+      <button class="ico-cap" type="button" data-action="palette" data-tip="Color Shift [B]">◐</button>
+      <button class="ico-cap" type="button" data-action="score" data-tip="Western Score [N]">♪</button>
+    </div>
+  </div>
+
+  <!-- CC0 Asset Pipeline Preview Overlay (?benchmark=pipeline) -->
+  <div id="pipeline-hud" class="pipeline-hud" style="display:none;">
+    <div class="pipeline-head">
+      <span class="pipeline-tag">CC0 ASSET PIPELINE // PREVIEW</span>
+      <span id="pipeline-hdri-name" class="pipeline-sub">HDRI: LOADING...</span>
+    </div>
+    <div id="pipeline-cards" class="pipeline-cards"></div>
+    <div class="pipeline-actions">
+      <button id="btn-pipe-hdri" class="pipe-btn" type="button">SWITCH HDRI</button>
+      <button id="btn-pipe-orbit" class="pipe-btn" type="button">PAUSE ORBIT</button>
+      <button id="btn-pipe-clay" class="pipe-btn" type="button">CLAY [Y]</button>
     </div>
   </div>
 
@@ -149,7 +172,7 @@
 
   <!-- Pause / Settings / Controls Modal -->
   <div id="pause-modal" class="modal-overlay" style="display:none;">
-    <div class="modal-card">
+    <div class="modal-card modal-wide">
       <div class="modal-header">
         <h2 id="pause-title">PAUSED</h2>
         <button class="btn-close" id="btn-close-pause">✕</button>
@@ -164,33 +187,46 @@
       <div id="pause-settings-view" class="modal-stack" style="display:none;">
         <div class="setting-row">
           <label for="sel-quality">Quality</label>
-          <select id="sel-quality">
+          <select id="sel-quality" class="chrome-select">
             <option value="high" selected>High</option>
             <option value="low">Low</option>
           </select>
         </div>
         <div class="setting-row">
-          <label for="rng-camdist">Camera</label>
+          <label for="rng-camdist">Camera Distance</label>
           <input id="rng-camdist" type="range" min="4.5" max="10" step="0.5" value="6.2" />
         </div>
         <div class="setting-row">
-          <label for="chk-audio">Audio</label>
+          <label for="chk-audio">Master Audio &amp; Score</label>
           <input id="chk-audio" type="checkbox" checked />
         </div>
         <button id="btn-settings-back" class="btn-chrome">BACK</button>
       </div>
       <div id="pause-controls-view" class="modal-stack" style="display:none;">
-        <ul class="controls-list">
-          <li><span>WASD / L-Stick</span> Move</li>
-          <li><span>Mouse / R-Stick</span> Camera</li>
-          <li><span>Shift / R2</span> Sprint · Gallop</li>
-          <li><span>Space / ×</span> Jump</li>
-          <li><span>C / ○</span> Dodge</li>
-          <li><span>E / □</span> Interact</li>
-          <li><span>F / △</span> Horse · Whistle</li>
-          <li><span>G / L1</span> Guiding Wind</li>
-          <li><span>I / R1 · Esc</span> Bag · Pause</li>
-        </ul>
+        <div class="controls-grid">
+          <ul class="controls-list">
+            <li><span>WASD / L-Stick</span> Move / Steer</li>
+            <li><span>Mouse / R-Stick</span> Camera Orbit</li>
+            <li><span>Shift / R2</span> Sprint · Gallop</li>
+            <li><span>Space / ×</span> Jump</li>
+            <li><span>C / ○</span> Dodge · Spur Dash</li>
+            <li><span>Z / R3</span> Crouch</li>
+            <li><span>E / □</span> Talk · Collect</li>
+            <li><span>F / △</span> Mount · Whistle</li>
+            <li><span>G / L1</span> Guiding Wind</li>
+          </ul>
+          <ul class="controls-list">
+            <li><span>LMB / J</span> 3-Hit Combo</li>
+            <li><span>RMB / K</span> Deflect Parry</li>
+            <li><span>Q</span> Golden Spin (Ricochet!)</li>
+            <li><span>R</span> Infinite Rotation (65%+)</li>
+            <li><span>Tab</span> Horizon Focus Scan</li>
+            <li><span>T</span> Summon Duel Trial</li>
+            <li><span>V / 1</span> Spin Pose · Wave</li>
+            <li><span>B / M / H</span> Color Shift · Mood · Trip</li>
+            <li><span>N / I / Esc</span> Score · Bag · Pause</li>
+          </ul>
+        </div>
         <button id="btn-controls-back" class="btn-chrome">BACK</button>
       </div>
     </div>

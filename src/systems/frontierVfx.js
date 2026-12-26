@@ -181,14 +181,17 @@ export function createFrontierVfx(scene, sunPosVec) {
       halo,
       vel: dir.clone().normalize().multiplyScalar(54.0),
       age: 0,
-      maxAge: 1.8,
+      maxAge: 2.0,
       shootables,
       onHitCallback,
       trailTimer: 0,
+      bouncesLeft: 1,
+      hitIds: new Set(),
     });
   }
 
   const tmpPos = new THREE.Vector3();
+  const tmpNextPos = new THREE.Vector3();
   const upVec = new THREE.Vector3(0, 1, 0);
   const rayQuat = new THREE.Quaternion();
 
@@ -240,40 +243,62 @@ export function createFrontierVfx(scene, sunPosVec) {
       dustGeo.attributes.aAlpha.needsUpdate = true;
       dustGeo.attributes.aColor.needsUpdate = true;
 
-      // Update Golden Spin projectiles & hit detection against shootable world targets
+      // Update Golden Spin projectiles & hit detection (with 1-bounce Steel Ball Ricochet!)
       for (let i = projectiles.length - 1; i >= 0; i--) {
         const pr = projectiles[i];
         pr.age += dt;
         pr.mesh.position.addScaledVector(pr.vel, dt);
-        pr.halo.rotation.x += dt * 18;
-        pr.halo.rotation.y += dt * 14;
+        pr.halo.rotation.x += dt * 20;
+        pr.halo.rotation.y += dt * 15;
         pr.trailTimer -= dt;
         if (pr.trailTimer <= 0) {
           spawnDustBurst(pr.mesh.position, 1, 0.35, 0xffe49c);
-          pr.trailTimer = 0.035;
+          pr.trailTimer = 0.032;
         }
 
-        let hit = false;
+        let done = false;
         for (const target of pr.shootables) {
-          if (!target.mesh || !target.mesh.visible) continue;
+          if (!target.mesh || !target.mesh.visible || pr.hitIds.has(target.id)) continue;
           target.mesh.getWorldPosition(tmpPos);
           if (pr.mesh.position.distanceTo(tmpPos) < (target.radius || 1.0)) {
-            const msg = target.onHit ? target.onHit() : null;
+            pr.hitIds.add(target.id);
+            const isRicochetHit = pr.bouncesLeft === 0;
+            const msg = target.onHit ? target.onHit(isRicochetHit) : null;
             spawnDustBurst(tmpPos, 6, 1.15, 0xffd66b);
-            if (pr.onHitCallback) pr.onHitCallback(target, msg);
-            hit = true;
+            if (pr.onHitCallback) pr.onHitCallback(target, msg, isRicochetHit);
+
+            // Attempt Steel Ball Ricochet to closest next target within 11.5m!
+            if (pr.bouncesLeft > 0) {
+              let bestNext = null;
+              let bestD = 11.5;
+              for (const cand of pr.shootables) {
+                if (!cand.mesh || !cand.mesh.visible || pr.hitIds.has(cand.id)) continue;
+                cand.mesh.getWorldPosition(tmpNextPos);
+                const d = pr.mesh.position.distanceTo(tmpNextPos);
+                if (d < bestD) { bestD = d; bestNext = cand; }
+              }
+              if (bestNext) {
+                bestNext.mesh.getWorldPosition(tmpNextPos);
+                if (!bestNext.isStaticWorld) tmpNextPos.y += 0.9;
+                pr.bouncesLeft--;
+                pr.vel.copy(tmpNextPos).sub(pr.mesh.position).normalize().multiplyScalar(58.0);
+                pr.age = Math.min(pr.age, 1.2);
+                break;
+              }
+            }
+            done = true;
             break;
           }
         }
 
         // Ground impact dust
         const gy = getTerrainHeight(pr.mesh.position.x, pr.mesh.position.z);
-        if (!hit && pr.mesh.position.y <= gy + 0.15) {
+        if (!done && pr.mesh.position.y <= gy + 0.15) {
           spawnDustBurst(pr.mesh.position, 5, 1.05, 0xe2be88);
-          hit = true;
+          done = true;
         }
 
-        if (hit || pr.age >= pr.maxAge) {
+        if (done || pr.age >= pr.maxAge) {
           scene.remove(pr.mesh);
           projectiles.splice(i, 1);
         }

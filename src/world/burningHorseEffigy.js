@@ -204,6 +204,21 @@ export function buildBurningHorseEffigy(scene, mats, { x = 14.5, z = 12.2 } = {}
     [new THREE.Vector3(4.8, 6.8, 16.5), new THREE.Vector3(12.2, 6.4, 14.5)],
     [new THREE.Vector3(-13.5, 6.4, 9.5), new THREE.Vector3(13.5, 6.2, 11.2)],
   ];
+  // Grounded timber support posts for outer festoon string terminations (zero floating wires!)
+  const outerPoles = [
+    [-11.5, 16.5, 6.5],
+    [12.2, 14.5, 6.7],
+    [-13.5, 9.5, 6.6],
+    [13.5, 11.2, 6.4],
+  ];
+  for (const [px, pz, ph] of outerPoles) {
+    const gy = getTerrainHeight(px, pz);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, ph, 8), charMat);
+    pole.position.set(px, gy + ph * 0.5, pz);
+    pole.castShadow = true;
+    campGroup.add(pole);
+    if (physics) physics.addSolidCylinder({ cx: px, cz: pz, radius: 0.25, minY: gy, maxY: gy + ph });
+  }
   for (const [pA, pB] of festoons) {
     const mid = pA.clone().lerp(pB, 0.5);
     mid.y -= 1.55; // Graceful catenary sag!

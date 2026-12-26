@@ -54,10 +54,10 @@ export function createMechanicalHound(mats, { x = 6.5, z = -12.0, patrolRadius =
   body.position.y = 0.72;
   root.add(body);
 
-  const armorMat = mats.oxidisedSteel || mats.darkGunmetal || new THREE.MeshStandardMaterial({ color: 0x262930, metalness: 0.78, roughness: 0.42 });
-  const muscleMat = mats.darkGunmetal || new THREE.MeshStandardMaterial({ color: 0x1b1d22, metalness: 0.55, roughness: 0.58 });
-  const brassMat = mats.oxidisedBrass || new THREE.MeshStandardMaterial({ color: 0xc29348, metalness: 0.85, roughness: 0.34 });
-  const trimMat = mats.satinChrome || mats.satinSteel || new THREE.MeshStandardMaterial({ color: 0xb5bcc4, metalness: 0.88, roughness: 0.28 });
+  const armorMat = (mats.oxidisedSteel || mats.darkGunmetal || new THREE.MeshStandardMaterial({ color: 0x262930, metalness: 0.78, roughness: 0.42 })).clone();
+  const muscleMat = (mats.darkGunmetal || new THREE.MeshStandardMaterial({ color: 0x1b1d22, metalness: 0.55, roughness: 0.58 })).clone();
+  const brassMat = (mats.oxidisedBrass || new THREE.MeshStandardMaterial({ color: 0xc29348, metalness: 0.85, roughness: 0.34 })).clone();
+  const trimMat = (mats.satinChrome || mats.satinSteel || new THREE.MeshStandardMaterial({ color: 0xb5bcc4, metalness: 0.88, roughness: 0.28 })).clone();
   const visorMat = new THREE.MeshStandardMaterial({
     color: 0xffb84d,
     emissive: 0xff9a2e,
@@ -298,10 +298,19 @@ export function createMechanicalHound(mats, { x = 6.5, z = -12.0, patrolRadius =
   let smoothSpeed = 0;
   let friendlyTimer = 0;
   let patrolAngle = 0;
+  let hitFlashTimer = 0;
+  let combatCtrl = null;
 
   return {
     mesh: root,
+    home,
     get state() { return state; },
+    setHitFlash(dur = 0.18) {
+      hitFlashTimer = Math.max(hitFlashTimer, dur);
+    },
+    setCombatOverride(ctrl) {
+      combatCtrl = ctrl;
+    },
     onPlayerWave() {
       friendlyTimer = 6.5;
       state = 'FRIENDLY_SIT';
@@ -310,91 +319,111 @@ export function createMechanicalHound(mats, { x = 6.5, z = -12.0, patrolRadius =
     update(dt, elapsed, playerPos, playerSpeed = 0, physics = null) {
       stateTimer += dt;
       if (friendlyTimer > 0) friendlyTimer -= dt;
+      if (hitFlashTimer > 0) {
+        hitFlashTimer = Math.max(0, hitFlashTimer - dt);
+        const f = hitFlashTimer / 0.18;
+        armorMat.emissive.setHex(0xffd26b);
+        armorMat.emissiveIntensity = f * 1.4;
+      } else {
+        armorMat.emissiveIntensity = 0;
+      }
 
       const pDist = playerPos ? Math.hypot(playerPos.x - root.position.x, playerPos.z - root.position.z) : 999;
 
-      if (friendlyTimer > 0 && pDist < 12) {
-        state = 'FRIENDLY_SIT';
-      } else if (pDist < 3.0 && playerSpeed > 6.5) {
-        state = 'ALERT_DEFENSIVE';
-        stateTimer = 0;
-      } else if (state === 'ALERT_DEFENSIVE') {
-        if (stateTimer > 2.4 && pDist > 3.5) { state = 'INVESTIGATE_PLAYER'; stateTimer = 0; }
-      } else if (pDist < 11.5 && pDist > 2.8) {
-        state = 'INVESTIGATE_PLAYER';
-      } else if (pDist <= 2.8) {
-        state = 'SCENT_TRACK';
+      if (combatCtrl && combatCtrl.active) {
+        // CombatDirector owns hostile locomotion & tactical duel state!
+        state = combatCtrl.state;
+        smoothSpeed = THREE.MathUtils.lerp(smoothSpeed, combatCtrl.moveSpeed || 0, Math.min(1, dt * 10));
       } else {
-        if (state === 'INVESTIGATE_PLAYER' || state === 'SCENT_TRACK') {
-          if (stateTimer > 4.0) { state = 'PATROL'; stateTimer = 0; }
-        } else if (state === 'PATROL' && stateTimer > 5.5) {
+        if (friendlyTimer > 0 && pDist < 12) {
+          state = 'FRIENDLY_SIT';
+        } else if (pDist < 3.0 && playerSpeed > 6.5) {
+          state = 'ALERT_DEFENSIVE';
+          stateTimer = 0;
+        } else if (state === 'ALERT_DEFENSIVE') {
+          if (stateTimer > 2.4 && pDist > 3.5) { state = 'INVESTIGATE_PLAYER'; stateTimer = 0; }
+        } else if (pDist < 11.5 && pDist > 2.8) {
+          state = 'INVESTIGATE_PLAYER';
+        } else if (pDist <= 2.8) {
           state = 'SCENT_TRACK';
-          stateTimer = 0;
-        } else if (state === 'SCENT_TRACK' && stateTimer > 3.5) {
-          state = 'PATROL';
-          stateTimer = 0;
-          patrolAngle += 1.85;
-          patrolTarget.set(
-            home.x + Math.cos(patrolAngle) * patrolRadius,
-            0,
-            home.z + Math.sin(patrolAngle) * patrolRadius
-          );
+        } else {
+          if (state === 'INVESTIGATE_PLAYER' || state === 'SCENT_TRACK') {
+            if (stateTimer > 4.0) { state = 'PATROL'; stateTimer = 0; }
+          } else if (state === 'PATROL' && stateTimer > 5.5) {
+            state = 'SCENT_TRACK';
+            stateTimer = 0;
+          } else if (state === 'SCENT_TRACK' && stateTimer > 3.5) {
+            state = 'PATROL';
+            stateTimer = 0;
+            patrolAngle += 1.85;
+            patrolTarget.set(
+              home.x + Math.cos(patrolAngle) * patrolRadius,
+              0,
+              home.z + Math.sin(patrolAngle) * patrolRadius
+            );
+          }
         }
-      }
 
-      let targetSpd = 0;
-      let moveDest = null;
-      if (state === 'PATROL') {
-        moveDest = patrolTarget;
-        const d = Math.hypot(moveDest.x - root.position.x, moveDest.z - root.position.z);
-        targetSpd = d > 0.8 ? 2.6 : 0;
-      } else if (state === 'INVESTIGATE_PLAYER' && playerPos) {
-        moveDest = playerPos;
-        targetSpd = pDist > 3.4 ? 3.2 : 0;
-      }
-
-      smoothSpeed = THREE.MathUtils.lerp(smoothSpeed, targetSpd, Math.min(1, dt * 6));
-      if (moveDest && smoothSpeed > 0.1) {
-        const dx = moveDest.x - root.position.x;
-        const dz = moveDest.z - root.position.z;
-        const d = Math.hypot(dx, dz) || 1;
-        root.position.x += (dx / d) * smoothSpeed * dt;
-        root.position.z += (dz / d) * smoothSpeed * dt;
-        if (physics) {
-          physics.resolveHorizontal(root.position, 0.52, root.position.y, 0.65);
-          root.position.y = physics.getSupportHeight(root.position.x, root.position.z, root.position.y, 0.65);
+        let targetSpd = 0;
+        let moveDest = null;
+        if (state === 'PATROL') {
+          moveDest = patrolTarget;
+          const d = Math.hypot(moveDest.x - root.position.x, moveDest.z - root.position.z);
+          targetSpd = d > 0.8 ? 2.6 : 0;
+        } else if (state === 'INVESTIGATE_PLAYER' && playerPos) {
+          moveDest = playerPos;
+          targetSpd = pDist > 3.4 ? 3.2 : 0;
         }
-        const yaw = Math.atan2(dx, dz);
-        let diff = yaw - root.rotation.y;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
-        root.rotation.y += diff * Math.min(1, dt * 6.5);
-      } else if (playerPos && (state === 'ALERT_DEFENSIVE' || state === 'FRIENDLY_SIT' || pDist < 8)) {
-        const yaw = Math.atan2(playerPos.x - root.position.x, playerPos.z - root.position.z);
-        let diff = yaw - root.rotation.y;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
-        root.rotation.y += diff * Math.min(1, dt * 6.0);
+
+        smoothSpeed = THREE.MathUtils.lerp(smoothSpeed, targetSpd, Math.min(1, dt * 6));
+        if (moveDest && smoothSpeed > 0.1) {
+          const dx = moveDest.x - root.position.x;
+          const dz = moveDest.z - root.position.z;
+          const d = Math.hypot(dx, dz) || 1;
+          root.position.x += (dx / d) * smoothSpeed * dt;
+          root.position.z += (dz / d) * smoothSpeed * dt;
+          if (physics) {
+            physics.resolveHorizontal(root.position, 0.52, root.position.y, 0.65);
+            root.position.y = physics.getSupportHeight(root.position.x, root.position.z, root.position.y, 0.65);
+          }
+          const yaw = Math.atan2(dx, dz);
+          let diff = yaw - root.rotation.y;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          root.rotation.y += diff * Math.min(1, dt * 6.5);
+        } else if (playerPos && (state === 'ALERT_DEFENSIVE' || state === 'FRIENDLY_SIT' || pDist < 8)) {
+          const yaw = Math.atan2(playerPos.x - root.position.x, playerPos.z - root.position.z);
+          let diff = yaw - root.rotation.y;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          root.rotation.y += diff * Math.min(1, dt * 6.0);
+        }
       }
 
       // Organic 4-beat canine trot gait, breathing, ear pinning & snapping jaw!
       gaitPhase += dt * (smoothSpeed * 3.8 + 0.6);
       const isSit = state === 'FRIENDLY_SIT';
-      const isAlert = state === 'ALERT_DEFENSIVE';
+      const isAlert = state === 'ALERT_DEFENSIVE' || state === 'TELEGRAPH' || state === 'STRIKE';
+      const isStaggered = state === 'STAGGERED' || state === 'DYING';
       const isSniff = state === 'SCENT_TRACK';
 
-      visorMat.emissive.setHex(isAlert ? 0xff2a2a : isSit ? 0x4de8ff : 0xff9a2e);
+      visorMat.emissive.setHex(
+        state === 'STAGGERED' || state === 'DYING' ? 0xff3b8d
+          : isAlert ? 0xff2a2a
+            : isSit ? 0x4de8ff : 0xff9a2e
+      );
 
       const strideBounce = smoothSpeed > 0.2 ? Math.sin(gaitPhase * 2) * 0.042 : Math.sin(elapsed * 2.2) * 0.008;
-      const targetBodyY = isSit ? 0.50 : isAlert ? 0.60 : 0.72 + strideBounce;
-      body.position.y = THREE.MathUtils.lerp(body.position.y, targetBodyY, Math.min(1, dt * 7));
-      const spinePitch = isSit ? -0.34 : isAlert ? 0.12 : (smoothSpeed > 0.2 ? Math.cos(gaitPhase * 2) * 0.055 : 0);
+      const targetBodyY = isStaggered ? 0.44 : isSit ? 0.50 : state === 'TELEGRAPH' ? 0.56 : isAlert ? 0.62 : 0.72 + strideBounce;
+      body.position.y = THREE.MathUtils.lerp(body.position.y, targetBodyY, Math.min(1, dt * 8));
+      const spinePitch = isStaggered ? 0.25 : isSit ? -0.34 : state === 'TELEGRAPH' ? 0.18 : isAlert ? 0.10 : (smoothSpeed > 0.2 ? Math.cos(gaitPhase * 2) * 0.055 : 0);
       body.rotation.x = THREE.MathUtils.lerp(body.rotation.x, spinePitch, Math.min(1, dt * 7));
+      body.rotation.z = THREE.MathUtils.lerp(body.rotation.z, isStaggered ? Math.sin(elapsed * 18) * 0.22 : 0, Math.min(1, dt * 9));
 
-      const targetNeckX = isSniff ? 0.62 + Math.sin(elapsed * 5.2) * 0.08 : isAlert ? 0.28 : isSit ? -0.22 : 0.06;
+      const targetNeckX = isStaggered ? 0.65 : isSniff ? 0.62 + Math.sin(elapsed * 5.2) * 0.08 : isAlert ? 0.28 : isSit ? -0.22 : 0.06;
       neckPivot.rotation.x = THREE.MathUtils.lerp(neckPivot.rotation.x, targetNeckX, Math.min(1, dt * 6));
       neckPivot.rotation.y = Math.sin(elapsed * (isSniff ? 3.5 : 1.1)) * (isSniff ? 0.22 : 0.08);
-      jaw.rotation.x = isAlert ? 0.34 + Math.sin(elapsed * 12) * 0.08 : (isSniff ? 0.08 : 0);
+      jaw.rotation.x = isAlert ? 0.36 + Math.sin(elapsed * 14) * 0.10 : (isSniff ? 0.08 : 0);
 
       for (const e of ears) {
         e.rotation.x = THREE.MathUtils.lerp(e.rotation.x, isAlert ? -0.52 : isSniff ? 0.22 : 0.05, Math.min(1, dt * 8));
@@ -408,14 +437,18 @@ export function createMechanicalHound(mats, { x = 6.5, z = -12.0, patrolRadius =
           leg.hip.rotation.x = THREE.MathUtils.lerp(leg.hip.rotation.x, -1.05, Math.min(1, dt * 8));
           leg.knee.rotation.x = THREE.MathUtils.lerp(leg.knee.rotation.x, 1.25, Math.min(1, dt * 8));
           if (leg.hock) leg.hock.rotation.x = THREE.MathUtils.lerp(leg.hock.rotation.x, -0.45, Math.min(1, dt * 8));
+        } else if (state === 'STRIKE') {
+          leg.hip.rotation.x = leg.isFront ? -0.65 : 0.65;
+          leg.knee.rotation.x = leg.isFront ? 0.22 : -0.35;
+          if (leg.hock) leg.hock.rotation.x = 0.2;
         } else if (smoothSpeed > 0.15) {
           const swing = Math.sin(gaitPhase + leg.phase);
           leg.hip.rotation.x = swing * 0.52;
           leg.knee.rotation.x = Math.max(0, -swing) * 0.58;
           if (leg.hock) leg.hock.rotation.x = -Math.max(0, -swing) * 0.42;
         } else {
-          leg.hip.rotation.x = THREE.MathUtils.lerp(leg.hip.rotation.x, isAlert ? 0.22 : 0, Math.min(1, dt * 7));
-          leg.knee.rotation.x = THREE.MathUtils.lerp(leg.knee.rotation.x, isAlert ? -0.28 : 0, Math.min(1, dt * 7));
+          leg.hip.rotation.x = THREE.MathUtils.lerp(leg.hip.rotation.x, isAlert ? 0.24 : 0, Math.min(1, dt * 7));
+          leg.knee.rotation.x = THREE.MathUtils.lerp(leg.knee.rotation.x, isAlert ? -0.30 : 0, Math.min(1, dt * 7));
           if (leg.hock) leg.hock.rotation.x = THREE.MathUtils.lerp(leg.hock.rotation.x, 0, Math.min(1, dt * 7));
         }
       }

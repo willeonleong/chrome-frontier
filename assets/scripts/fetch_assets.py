@@ -45,14 +45,14 @@ TEST_BATCH = {
         {"id": "steel_frame_shelves_01", "name": "Steel Frame Shelves 01", "res": "2k"},
     ],
     "polyhaven_textures": [
-        {"id": "weathered_peeling_timber", "name": "Weathered Peeling Timber", "res": "4k"},
+        {"id": "weathered_peeling_timber", "name": "Weathered Peeling Timber", "res": "2k"},
     ],
     "ambientcg_materials": [
-        {"id": "Concrete044D", "name": "Concrete 044D", "res": "4K-JPG"},
-        {"id": "Rust009", "name": "Rust 009", "res": "4K-JPG"},
+        {"id": "Concrete044D", "name": "Concrete 044D", "res": "2K-JPG"},
+        {"id": "Rust009", "name": "Rust 009", "res": "2K-JPG"},
     ],
     "polyhaven_hdris": [
-        {"id": "rogland_sunset", "name": "Rogland Sunset HDRI", "res": "4k", "fmt": "exr"},
+        {"id": "rogland_sunset", "name": "Rogland Sunset HDRI", "res": "2k", "fmt": "hdr"},
     ],
 }
 
@@ -327,27 +327,29 @@ def fetch_polyhaven_hdri(item: dict, manifest: dict) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Fetch CC0 3D assets from Poly Haven & ambientCG.")
     parser.add_argument("--test-batch", action="store_true", default=True, help="Fetch starter test batch (2 props, 3 PBR materials, 1 HDRI).")
+    parser.add_argument("--resolution", choices=["1k", "2k", "4k"], default="2k", help="Target texture/HDRI resolution (default: 2k).")
     args = parser.parse_args()
 
+    res_upper = f"{args.resolution.upper()}-JPG"
     for d in (MODELS_DIR, TEXTURES_DIR, HDRIS_DIR, PUBLIC_PREVIEW_DIR):
         d.mkdir(parents=True, exist_ok=True)
 
     manifest = load_manifest()
 
     for m in TEST_BATCH["polyhaven_models"]:
-        fetch_polyhaven_model(m, manifest)
+        fetch_polyhaven_model({**m, "res": args.resolution if args.resolution != "4k" else "2k"}, manifest)
         time.sleep(0.25)
 
     for t in TEST_BATCH["polyhaven_textures"]:
-        fetch_polyhaven_texture(t, manifest)
+        fetch_polyhaven_texture({**t, "res": args.resolution}, manifest)
         time.sleep(0.25)
 
     for a in TEST_BATCH["ambientcg_materials"]:
-        fetch_ambientcg_material(a, manifest)
+        fetch_ambientcg_material({**a, "res": res_upper}, manifest)
         time.sleep(0.25)
 
     for h in TEST_BATCH["polyhaven_hdris"]:
-        fetch_polyhaven_hdri(h, manifest)
+        fetch_polyhaven_hdri({**h, "res": args.resolution}, manifest)
 
     MANIFEST_PATH.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     print(f"\n[done] Updated {MANIFEST_PATH.relative_to(ROOT)} with {len(manifest['assets'])} assets.")

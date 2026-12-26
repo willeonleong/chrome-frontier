@@ -26,14 +26,23 @@ npm run preview
 The self-contained static site is output to `dist/`.
 
 ## Controls
-- **W / A / S / D** — Move character / steer Chrome Horse
-- **Mouse** — Orbit third-person camera (click canvas to lock pointer, or click-drag)
-- **Shift** — Sprint (on foot) / Gallop (on horseback)
-- **Space** — Jump
-- **E** — Talk to NPCs / Collect relics / Mount & Dismount Argentum / Inspect Obelisk
-- **I** — Saddlebag Inventory
-- **Esc** — Pause / Save / Graphics Quality (High/Low) / Controls
+- **W / A / S / D** — Move character / steer Chrome Horse (**Argentum**)
+- **Mouse / Right Stick** — Orbit third-person camera (click canvas for pointer lock, or drag)
+- **Shift / L3** — Sprint (on foot) / Gallop (on horseback)
+- **Space / ✕** — Jump
+- **LMB / J / □** — 3-Hit Chrome Sabre Combo (foot or mounted)
+- **RMB / K / L1** — Phantom Deflect / Perfect Parry
+- **Q / R1** — Golden Spin Shot (with 1-Bounce Ricochet, foot or mounted)
+- **R** — TUSK: Infinite Rotation Overdrive (65% Golden Spin)
+- **C / ○** — Ghoststep Dodge / Spur Dash (on horseback)
+- **E / △** — Interact / Talk / Collect / Inspect Anomalies / Play Piano
+- **F** — Call, Mount, or Dismount **Argentum**
+- **G** — Guiding Wind toward active objective
+- **Tab** — Horizon Focus (highlights nearby enemies, relics, and objectives)
+- **V / 2 · 1** — Golden Spin Pose (with cinema camera) / Frontier Wave
+- **B / M / N / X** — Araki Color Shift / Mood Cycle / Western Score / Standoff Framing
+- **I / Esc** — Saddlebag Inventory / Pause & Settings (`High/Low` graphics, `?perf=1`, `?benchmark=pipeline`)
 
 ## Documentation
 - [Asset & Licence Manifest](./docs/asset-manifest.md)
-- [Technical Architecture & Known Limitations](./docs/technical-architecture.md)
+- [Technical Architecture](./docs/technical-architecture.md)

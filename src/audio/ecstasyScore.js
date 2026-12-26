@@ -22,33 +22,36 @@ export class EcstasyScore {
   start() {
     if (this.playing || !this.enabled) return;
     try {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      this.ctx = new AudioCtx();
+      if (!this.ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        this.ctx = new AudioCtx();
+
+        this.master = this.ctx.createGain();
+        this.master.gain.value = 0.22;
+
+        // Wide Sergio Leone Canyon Echo Delay
+        this.delay = this.ctx.createDelay(1.0);
+        this.delay.delayTime.value = 0.36;
+        const fb = this.ctx.createGain();
+        fb.gain.value = 0.42;
+        const dFilter = this.ctx.createBiquadFilter();
+        dFilter.type = 'lowpass';
+        dFilter.frequency.value = 1800;
+
+        this.delay.connect(dFilter);
+        dFilter.connect(fb);
+        fb.connect(this.delay);
+        dFilter.connect(this.master);
+        this.master.connect(this.ctx.destination);
+      }
       if (this.ctx.state === 'suspended') this.ctx.resume();
-
-      this.master = this.ctx.createGain();
-      this.master.gain.value = 0.22;
-
-      // Wide Sergio Leone Canyon Echo Delay
-      this.delay = this.ctx.createDelay(1.0);
-      this.delay.delayTime.value = 0.36;
-      const fb = this.ctx.createGain();
-      fb.gain.value = 0.42;
-      const dFilter = this.ctx.createBiquadFilter();
-      dFilter.type = 'lowpass';
-      dFilter.frequency.value = 1800;
-
-      this.delay.connect(dFilter);
-      dFilter.connect(fb);
-      fb.connect(this.delay);
-      dFilter.connect(this.master);
-      this.master.connect(this.ctx.destination);
+      if (this.master) this.master.gain.setTargetAtTime(0.22, this.ctx.currentTime, 0.06);
 
       this.playing = true;
       this.step = 0;
 
       // 136 BPM driving 8th-note gallop (~220ms per step)
-      this.timer = setInterval(() => this._tick(), 220);
+      if (!this.timer) this.timer = setInterval(() => this._tick(), 220);
     } catch {
       this.playing = false;
     }
@@ -57,6 +60,18 @@ export class EcstasyScore {
   stop() {
     this.playing = false;
     if (this.timer) { clearInterval(this.timer); this.timer = null; }
+    if (this.master && this.ctx) {
+      this.master.gain.setTargetAtTime(0.0, this.ctx.currentTime, 0.05);
+    }
+  }
+
+  setEnabled(flag) {
+    this.enabled = !!flag;
+    if (!this.enabled) {
+      this.stop();
+    } else if (this.ctx && !this.playing) {
+      this.start();
+    }
   }
 
   toggle() {

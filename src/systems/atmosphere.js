@@ -147,7 +147,7 @@ export const ATMOSPHERE_MOODS = [
     envInt:  0.72,
     windMul: 1.15,
     practicalMul: 1.75,
-    meridianGlow: 0.0,
+    meridianGlow: 0.28,
     arakiRibbon: 0.0,
     useHdriBg: false,
     useOvercastIbl: true,
@@ -410,9 +410,11 @@ export class AtmosphereSystem {
   }
 
   applyMood(indexOrId) {
-    let idx = typeof indexOrId === 'number'
-      ? ((indexOrId % ATMOSPHERE_MOODS.length) + ATMOSPHERE_MOODS.length) % ATMOSPHERE_MOODS.length
-      : ATMOSPHERE_MOODS.findIndex((m) => m.id === indexOrId);
+    const aliasMap = { amber: 'golden', meridian: 'd4c' };
+    const resolved = typeof indexOrId === 'string' ? (aliasMap[indexOrId.toLowerCase()] || indexOrId) : indexOrId;
+    let idx = typeof resolved === 'number'
+      ? ((resolved % ATMOSPHERE_MOODS.length) + ATMOSPHERE_MOODS.length) % ATMOSPHERE_MOODS.length
+      : ATMOSPHERE_MOODS.findIndex((m) => m.id === resolved);
     if (idx < 0) idx = 0;
     this.currentIndex = idx;
     const m = ATMOSPHERE_MOODS[idx];
